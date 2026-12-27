@@ -31,10 +31,18 @@ try{
   }
   const pc=await device('PC',1200,860,false),ph=await device('iPhone',390,844,true);await pc.dark(false);await ph.dark(false);
   await ph.see('First add the app to your Home Screen');await ph.shot('a-connect');
-  const connect=async(d,key)=>{await d.fill('[name=repo]','me/job-tracker');await d.fill('[name=key]',key);await d.click('Connect')};
+  const CODE='green tram 42',connect=async(d,key,code=CODE,again=code)=>{await d.fill('[name=repo]','me/job-tracker');await d.fill('[name=key]',key);if(await d.js('!!document.querySelector("[name=again]")')){await d.fill('[name=code]',code);await d.fill('[name=again]',again)}await d.click('Connect')};
+  const stored=d=>d.js(`new Promise(r=>{const q=indexedDB.open('jobs-app');q.onsuccess=()=>{const s=q.result.transaction('kv').objectStore('kv'),k=s.getAllKeys(),v=s.getAll();v.onsuccess=()=>{q.result.close();r(k.result.join()+' '+v.result.map(x=>JSON.stringify(x,(n,y)=>y instanceof Uint8Array?new TextDecoder('latin1').decode(y):y)).join())}}})`);
+  const setup=async(from,to,code=CODE)=>{await from.go('more');await from.click('Copy setup code');const t=await from.js('window.__clip');await to.go('code');await to.see('Use a setup code');await to.fill('[name=text]',t);await to.fill('[name=code]',code);await to.click('Connect');return t};
+  await pc.shot('i-connect-pc');await connect(pc,'test-key','short');ok('refuses a short passcode',await pc.see('at least 8 characters'));
+  await connect(pc,'test-key',CODE,'something else');ok('notices two different passcodes',await pc.see('not the same'));
   gh.priv=false;await connect(pc,'test-key');ok('refuses a public repository',await pc.see('That repository is public'));gh.priv=true;
   await connect(pc,'wrong');ok('explains a wrong key',await pc.see('did not accept the key'));
-  await connect(pc,'test-key');await pc.see('Interviews and offers');await connect(ph,'test-key');await ph.see('Interviews and offers');
+  await connect(pc,'test-key');await pc.see('Interviews and offers');
+  const text=await setup(pc,ph,'wrong passcode');ok('a setup code needs the right passcode',await ph.see('Wrong passcode'));ok('a setup code does not show the key',!Buffer.from(text.slice(6),'base64').toString('latin1').includes('test-key'));await ph.shot('j-code');
+  await ph.fill('[name=text]',text.slice(0,-30));await ph.click('Connect');ok('notices an incomplete setup code',await ph.see('not complete'));
+  await setup(pc,ph);await ph.see('Interviews and offers');ok('one key connects both devices',gh.token==='test-key');await pc.go('today');
+  const raw=await stored(ph);ok('the key and jobs are not readable on the device',raw.includes('f-state')&&!raw.includes('test-key')&&!raw.includes('matches')&&!/(^|,)lock[, ]/.test(raw),raw.slice(0,120));
   const S=gh.read('state.json'),yes=(await pc.sign()).split(',').map(Number);ok('new good matches are listed',yes[3]>0&&yes[3]<=Object.values(S.matches).filter(m=>m.verdict==='Yes').length,yes);
   await ph.shot('b-today');await pc.shot('c-today-pc');
   // one device changes, the other sees it
@@ -61,14 +69,22 @@ try{
   await ph.go('details');await ph.fill('[name=notice]','2 months');await ph.click('Save my details');await until(()=>mine().details.notice==='2 months','details');ok('details are saved',true);
   await pc.go('add');await pc.fill('[name=title]','Security <img src=x onerror=alert(1)>');await pc.fill('[name=company]','Found on LinkedIn');await pc.fill('[name=url]','https://example.com/job');await pc.click('Add the job');ok('adds your own job',await pc.see('Security <img src=x'));ok('no injected image',await pc.js(`!document.querySelector('main img')`));
   await pc.go('jobs');await pc.fill('[data-f=region]','Gulf');ok('filters work',await pc.js(`+document.querySelector('#results p').textContent.split(' ')[0]`)>0);await pc.shot('f-jobs-pc');
-  await ph.go('more');await ph.click('Search now');await until(()=>gh.files['app/search-now.json'],'search asked');ok('asks GitHub to search',true);await ph.shot('g-more');
+  await ph.go('more');await ph.click('Search now');await until(()=>gh.files['app/search-now.json'],'search asked');ok('asks GitHub to search',true);
   // trouble
   gh.down=true;await ph.go('today');await ph.pull();ok('works offline for reading',await ph.see('You can still read everything'));const before=gh.puts.length;await ph.click('[data-stage=Interested]');ok('says when a change is not saved',await ph.see('No connection to GitHub')&&gh.puts.length===before);
-  await ph.reload();ok('opens offline after a restart',await ph.see('Interviews and offers'));gh.down=false;
-  gh.token='new-key';await ph.pull();ok('explains an expired key',await ph.see('Enter a new key'));await ph.go('connect');await connect(ph,'new-key');ok('a new key repairs it',await ph.see('Interviews and offers'));gh.token='new-key';
+  await ph.reload();ok('asks for the passcode after a restart',await ph.see('I forgot my passcode')&&await ph.js(`!document.querySelector('.sign')&&document.querySelector('nav').hidden`));await ph.shot('k-locked');
+  await ph.fill('[name=code]','not this one');await ph.click('Open');ok('refuses a wrong passcode',await ph.see('Wrong passcode'));
+  await ph.fill('[name=code]',CODE);await ph.js(`document.querySelector('[name=stay]').checked=true`);await ph.click('Open');ok('opens offline with the passcode',await ph.see('Interviews and offers'));
+  await ph.reload();ok('stays unlocked if you choose that',await ph.see('Interviews and offers'));gh.down=false;
+  gh.token='new-key';await ph.pull();ok('explains an expired key',await ph.see('Enter a new key'));await ph.go('connect');await connect(ph,'new-key');ok('a new key repairs it',await ph.see('Interviews and offers'));
+  await pc.pull();await setup(ph,pc);ok('its setup code repairs the other device',await until(async()=>await pc.js(`location.hash==='#today'&&!document.querySelector('.note')`),'pc repaired'));
+  await ph.go('more');await ph.shot('g-more');await ph.click('Lock now');ok('Lock now works',await ph.see('I forgot my passcode'));await wait(300);await ph.fill('[name=code]',CODE);await ph.click('Open');await ph.see('Search now');
+  // a device connected before passcodes existed keeps its key
+  const was=await device('older',1200,860,false);await was.see('Connect this device');await was.js(`new Promise(r=>{const q=indexedDB.open('jobs-app');q.onsuccess=()=>{const t=q.result.transaction('kv','readwrite');t.objectStore('kv').put({repo:'me/job-tracker',token:'new-key'},'device');t.oncomplete=()=>{q.result.close();r()}}})`);
+  await was.reload();await was.see('Choose a passcode');await was.fill('[name=code]',CODE);await was.fill('[name=again]',CODE);await was.click('Save the passcode');ok('an older connection only needs a passcode',await was.see('Interviews and offers')&&!(await stored(was)).includes('new-key'));
   const keep=gh.files['app/mine.json'];delete gh.files['app/mine.json'];await ph.pull();ok('missing file raises an alarm',await ph.see('Your saved statuses are missing'));gh.files['app/mine.json']=keep;await ph.pull();
   await ph.dark(true);await ph.go('today');await ph.shot('h-dark');
-  for(const v of['today','jobs','more','details','add','connect','job/'+encodeURIComponent(first)]){await ph.go(v);const w=await ph.wide();if(w>0)ok('fits the phone: '+v,false,w)}
+  for(const v of['today','jobs','more','details','add','connect','code','job/'+encodeURIComponent(first)]){await ph.go(v);const w=await ph.wide();if(w>0)ok('fits the phone: '+v,false,w)}
   ok('no page errors',!errors.length,errors.join('\n'));
 }catch(e){bad++;console.log('FAIL',e.message)}finally{ws?.close();gh.close();edge.kill();await wait(600);try{fs.rmSync(prof,{recursive:true,force:true})}catch{}}
 console.log(bad?bad+' failed':'all passed');process.exit(bad?1:0);

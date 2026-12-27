@@ -18,6 +18,7 @@ button:disabled{opacity:.55;cursor:default}
 :focus-visible{outline:3px solid var(--amber);outline-offset:2px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 input,select,textarea{font:inherit;width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--sign)}label.tick{display:flex;align-items:center;gap:10px;font-weight:400}
 textarea{resize:vertical;line-height:1.45}label{display:block;margin:12px 0;font-weight:600}label>*{margin-top:4px;font-weight:400}
 /* The direction sign: where to go next */
 .sign{background:var(--sign);color:#fff;border-radius:14px;padding:6px}

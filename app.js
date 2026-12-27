@@ -109,21 +109,30 @@ function moreView(){
 <h2>My details</h2><p>Email, phone, notice period, salary and languages.</p><a class="btn" href="#details">Edit my details</a>
 <h2>How to use it</h2><ol><li><b>Morning:</b> open Today. For each new job, tap Interested or Not for me.</li><li><b>Evening:</b> open a job under Apply, tap “Open the posting to apply” and send your application.</li><li>Then tap <b>Applied</b> on the job. After ${FOLLOW} days without a change it appears under Follow up.</li></ol>
 <p><b>Yes</b> is a good match. <b>Maybe</b> is a partial match. <b>Check</b> means a possible blocker, such as visa or clearance.</p>
-<h2>This device</h2><p>Connected to ${esc(i.repo)}.${i.expires?' The key works until '+esc(i.expires)+'.':''}</p><div class="row"><button data-go="#connect">Enter a new key</button><button data-act="forget">Disconnect this device</button></div>`;
+<h2>This device</h2><p>Connected to ${esc(i.repo)}.${i.expires?' The key works until '+esc(i.expires)+'.':''}</p><div class="row"><button data-act="setup">Copy setup code</button><button data-act="lock">Lock now</button><button data-go="#connect">Enter a new key</button><button data-act="forget">Disconnect this device</button></div>
+<p class="small soft">To add your iPhone or another PC, copy the setup code, send it to yourself and paste it in the app there. It opens only with your passcode.</p>`;
 }
+const STAY='<label class="tick"><input name="stay" type="checkbox"> Keep this device unlocked</label>',ERR='<p id="err" class="note" role="alert" hidden></p>';
+const pass=(name,label,auto)=>`<label>${label}<input name="${name}" type="password" autocomplete="${auto}" required></label>`;
+const choose=()=>`<p>Use at least 8 characters; a few words are best. Use the same passcode on all your devices.</p>${pass('code','Passcode','new-password')}${pass('again','Passcode again','new-password')}${STAY}`;
+const homeFirst=()=>/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'<div class="note"><b>First add the app to your Home Screen.</b> Tap Share, then Add to Home Screen. Open it from there and connect inside it.</div>':'';
 function connectView(){
   const m=/^([\w-]+)\.github\.io$/.exec(location.hostname),repo=store.info().repo||(m?m[1]+'/job-tracker':''),owner=repo.split('/')[0];
-  const link='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Jobs app '+(/iPhone|iPad/.test(navigator.userAgent)?'iPhone':'PC'),description:'Lets the Jobs app read and save in job-tracker',expires_in:'366',contents:'write',...(owner?{target_name:owner}:{})});
-  const phone=/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone;
-  return`<h1>Connect this device</h1>${phone?'<div class="note"><b>First add the app to your Home Screen.</b> Tap Share, then Add to Home Screen. Open it from there and connect inside it.</div>':''}
-<ol><li><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the key page on GitHub</a>. Sign in if it asks. Most of the page is filled in for you.</li><li>Under <b>Repository access</b>, choose <b>Only select repositories</b>, then pick <b>job-tracker</b>.</li><li>Under <b>Permissions</b>, check that <b>Contents</b> says <b>Read and write</b>.</li><li>Tap <b>Generate token</b> and copy the key.</li><li>Paste it here.</li></ol>
-<form id="connect"><label>Repository<input name="repo" value="${esc(repo)}" placeholder="name/job-tracker" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>Key<input name="key" type="password" autocomplete="off" placeholder="github_pat_…" required></label><p id="err" class="note" role="alert" hidden></p><button class="go">Connect</button></form><p class="small soft">The key is kept only on this device. It opens only job-tracker, and you can cancel it on GitHub at any time.</p>`;
+  const link='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Jobs app',description:'Lets the Jobs app read and save in job-tracker',expires_in:'366',contents:'write',...(owner?{target_name:owner}:{})});
+  return`<h1>${ready?'Enter a new key':'Connect this device'}</h1>${homeFirst()}
+<p>Does the app already work on your other device? You do not need another key.</p><a class="btn${ready?'':' go'}" href="#code">I have a setup code</a>
+<h2>${ready?'Or create a new key':'First device: create a key'}</h2><ol><li><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the key page on GitHub</a>. Sign in if it asks. Most of the page is filled in for you.</li><li>Under <b>Repository access</b>, choose <b>Only select repositories</b>, then pick <b>job-tracker</b>.</li><li>Under <b>Permissions</b>, check that <b>Contents</b> says <b>Read and write</b>.</li><li>Tap <b>Generate token</b> and copy the key.</li><li>Paste it here${ready?'':' and choose a passcode'}.</li></ol>
+<form id="connect"><label>Repository<input name="repo" value="${esc(repo)}" placeholder="name/job-tracker" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>Key<input name="key" type="password" autocomplete="off" placeholder="github_pat_…" required></label>${ready?'':choose()}${ERR}<button class="go">Connect</button></form><p class="small soft">The key opens only job-tracker, and you can cancel it on GitHub at any time.${ready?' Your passcode stays the same.':''}</p>`;
 }
-let ready=false,where='';
+const codeView=()=>`<h1>Use a setup code</h1>${homeFirst()}<p>On the device that already works, open <b>More</b> and tap <b>Copy setup code</b>. Send it to yourself, then paste it here.</p>
+<form id="code"><label>Setup code<input name="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="JOBS1.…" required></label>${pass('code','Passcode from the other device','current-password')}${STAY}${ERR}<div class="row"><button class="go">Connect</button><a class="btn" href="#connect">Back</a></div></form>`;
+const lockedView=()=>`<h1>Jobs</h1><form id="unlock">${pass('code','Passcode','current-password')}${STAY}${ERR}<div class="row"><button class="go">Open</button><button type="button" data-act="forget">I forgot my passcode</button></div></form>`;
+const upgradeView=()=>`<h1>Choose a passcode</h1><p>This device is already connected. The app now locks your key and jobs with a passcode.</p><form id="upgrade">${choose()}${ERR}<div class="row"><button class="go">Save the passcode</button><button type="button" data-act="forget">Disconnect this device</button></div></form>`;
+let ready=false,where='',gate='new';
 function draw(keep){
   const h=location.hash.slice(1)||'today',[v,arg]=[h.split('/')[0],h.slice(h.indexOf('/')+1)];
   nav.hidden=!ready;
-  if(!ready||v==='connect'){main.innerHTML=connectView();where='connect';return}
+  if(!ready||v==='connect'||v==='code'){main.innerHTML=!ready&&gate==='locked'?lockedView():!ready&&gate==='old'?upgradeView():v==='code'?codeView():connectView();scrollTo(0,0);where='connect';return}
   build();const y=scrollY;
   let id=arg;try{id=decodeURIComponent(arg)}catch{}
   main.innerHTML=v==='jobs'?jobsView():v==='job'?jobView(id):v==='more'?moreView():v==='details'?detailsView():v==='add'?addView():todayView();
@@ -147,7 +156,9 @@ const acts={
     const a=document.createElement('a');a.href=URL.createObjectURL(cvFile);a.download=cvFile.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('CV downloaded');
   },
   chased:async b=>{const j=byId[b.dataset.id];await edit(j,'Followed up',m=>{m.stage='Applied';m.at=new Date().toISOString()});toast('Saved. It comes back in '+FOLLOW+' days.')},
-  forget:async()=>{if(confirm('Disconnect this device? Your jobs stay safe on GitHub.'))await store.forget()}
+  setup:()=>copy(store.code(),'Setup code copied. Send it to yourself, then paste it in the app on the other device.'),
+  lock:async()=>{await flush();await store.lock()},
+  forget:async()=>{if(confirm(gate==='locked'&&!ready?'Nobody can reset the passcode, but your jobs are safe on GitHub. Disconnect this device, then connect it again with a setup code or a new key?':'Disconnect this device? Your jobs stay safe on GitHub.'))await store.forget()}
 };
 document.addEventListener('click',e=>{
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
@@ -176,10 +187,17 @@ addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
 document.addEventListener('submit',e=>{
   e.preventDefault();const f=e.target,b=f.querySelector('button'),v=Object.fromEntries([...new FormData(f)].map(([k,x])=>[k,x.trim()]));
   run(async()=>{
-    if(f.id==='connect'){
-      const err=$('#err');err.hidden=true;b.textContent='Connecting…';
-      try{await store.connect(v.repo,v.key)}catch(x){err.textContent=x.message;err.hidden=false;return}finally{b.textContent='Connect'}
-      ready=true;problem=null;cvFile=null;where='';if(location.hash&&location.hash!=='#today')location.hash='#today';else draw();toast('Connected');
+    if(['connect','code','unlock','upgrade'].includes(f.id)){
+      const err=$('#err'),name=b.textContent,stay=!!v.stay,raw=n=>f.elements[n]?.value||'';err.hidden=true;b.textContent='One moment…';
+      try{
+        if(f.elements.again&&raw('code')!==raw('again'))throw Error('The two passcodes are not the same.');
+        if(f.id==='connect')await store.connect(v.repo,v.key,raw('code'),stay);
+        else if(f.id==='code')await store.useCode(v.text,raw('code'),stay);
+        else await store[f.id](raw('code'),stay);
+      }catch(x){err.textContent=x.message;err.hidden=false;return}finally{b.textContent=name}
+      const at=f.id==='unlock'&&!/^#(connect|code)?$/.test(location.hash)?location.hash:'#today';
+      ready=true;problem=null;cvFile=null;where='';if(location.hash&&location.hash!==at)location.hash=at;else draw();
+      if(f.id==='unlock')store.pull().catch(()=>{});else toast('Connected');
     }else if(f.id==='details'){await store.change('Update my details',d=>{d.details={...d.details,...v}});where='';location.hash='#more';toast('Details saved')}
     else if(f.id==='add'){
       if(v.url&&!safe(v.url)){toast('The link must start with https://');return}
@@ -191,5 +209,5 @@ document.addEventListener('submit',e=>{
 addEventListener('hashchange',()=>{run(flush);draw()});
 store.on(({error})=>{problem=error||null;if(error?.code!=='offline'&&error)console.warn(error.message);if(ready&&!typing())draw(true)});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-run(async()=>{ready=await store.open();draw();if(ready)store.pull().catch(()=>{})});
+run(async()=>{gate=await store.status();ready=gate==='open';draw();if(ready)store.pull().catch(()=>{})});
 }

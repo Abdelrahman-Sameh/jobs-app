@@ -1,16 +1,42 @@
 // Reads the search results from a private GitHub repository and saves your own changes there.
-// The key stays on this device and is sent only to api.github.com.
+// The GitHub key is kept locked with your passcode and is sent only to api.github.com.
 {
 const API='https://api.github.com',MINE='app/mine.json',ASK='app/search-now.json';
 const te=new TextEncoder(),td=new TextDecoder(),fail=(code,msg)=>Object.assign(Error(msg),{code});
 const files={state:'state.json',profile:'profile.json',mine:MINE},data={state:null,profile:null,mine:null},sha={},old={state:new Set,profile:new Set,mine:new Set};
-let repo='',token='',branch='',cv=null,expires=null,fresh=false,chain=Promise.resolve(),subs=[];
+let device=null,lock=null,repo='',token='',branch='',cv=null,expires=null,fresh=false,chain=Promise.resolve(),subs=[];
 
 const idb=new Promise((ok,no)=>{const r=indexedDB.open('jobs-app',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const kv=async(mode,f)=>{const d=await idb;return new Promise((ok,no)=>{const t=d.transaction('kv',mode),q=f(t.objectStore('kv'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
-const mem={get:k=>kv('readonly',s=>s.get(k)),set:(k,v)=>kv('readwrite',s=>s.put(v,k)),clear:()=>kv('readwrite',s=>s.clear())};
+const mem={get:k=>kv('readonly',s=>s.get(k)),set:(k,v)=>kv('readwrite',s=>s.put(v,k)),del:k=>kv('readwrite',s=>s.delete(k)),clear:()=>kv('readwrite',s=>s.clear())};
 const b64=u=>{let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0));
+
+/* ---------- the passcode: locks the GitHub key and the copies kept on this device ---------- */
+const ROUNDS=600000;
+async function lockFrom(code,salt,iter){
+  if(!(iter>=100000&&iter<=5000000))throw fail('code','That setup code is not complete. Copy it again.');
+  return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:iter},await crypto.subtle.importKey('raw',te.encode(code.normalize('NFC')),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+}
+async function seal(k,text,label){
+  const iv=crypto.getRandomValues(new Uint8Array(12)),c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:te.encode('jobs1/'+label)},k,te.encode(text)));
+  const out=new Uint8Array(12+c.length);out.set(iv);out.set(c,12);return out;
+}
+const unseal=async(k,b,label)=>td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b.subarray(0,12),additionalData:te.encode('jobs1/'+label)},k,b.subarray(12)));
+const cache=async k=>{if(lock&&data[k])try{await mem.set('f-'+k,{sha:sha[k],b:await seal(lock,JSON.stringify(data[k]),k)})}catch{}};
+const good=c=>{if(c.length<8)throw fail('short','Use at least 8 characters for the passcode.')};
+// Replaces everything stored on this device. `stay` keeps it unlocked after the app is closed.
+async function keep(k,salt,iter,stay){
+  const d={v:2,repo,salt,iter,token:await seal(k,token,'key')};
+  await mem.clear();await mem.set('device',d);if(stay)await mem.set('lock',k);
+  device=d;lock=k;for(const n in files)await cache(n);
+}
+async function protect(code,stay){const salt=crypto.getRandomValues(new Uint8Array(16));await keep(await lockFrom(code,salt,ROUNDS),salt,ROUNDS,stay)}
+async function openWith(k){
+  token=await unseal(k,device.token,'key');lock=k;repo=device.repo;
+  for(const n in files){const f=await mem.get('f-'+n);if(f)try{data[n]=JSON.parse(await unseal(k,f.b,n));sha[n]=f.sha}catch{}}
+  begin();
+}
 
 async function gh(method,path,body){
   let r;
@@ -45,7 +71,7 @@ async function pullNow(){
     if(k==='mine')fresh=false;
     if(s===sha[k]||old[k].has(s))return; // GitHub can briefly answer with the version before our own save
     let j;try{j=JSON.parse(td.decode(await blob(s)))}catch(e){if(e.code)throw e;throw fail('damaged','“'+p+'” cannot be read. Restore an earlier version on GitHub.')}
-    if(sha[k])old[k].add(sha[k]);data[k]=j;sha[k]=s;mem.set('f-'+k,{sha:s,j}).catch(()=>{});
+    if(sha[k])old[k].add(sha[k]);data[k]=j;sha[k]=s;await cache(k);
   }));
   tell();
 }
@@ -59,7 +85,7 @@ const change=(message,f)=>queue(async()=>{
     try{
       const r=await put(MINE,next,sha.mine,message);
       if(sha.mine)old.mine.add(sha.mine);else fresh=true;
-      data.mine=next;sha.mine=r.content.sha;mem.set('f-mine',{sha:sha.mine,j:next}).catch(()=>{});tell();return;
+      data.mine=next;sha.mine=r.content.sha;await cache('mine');tell();return;
     }catch(e){
       if(e.code!=='conflict'||n>5){tell(e);throw e}
       await new Promise(r=>setTimeout(r,250*2**n));await pullNow();
@@ -73,18 +99,41 @@ function begin(){
 }
 window.store={
   data,pull,change,on:f=>subs.push(f),info:()=>({repo,expires,cv}),
-  async open(){
-    const d=await mem.get('device');if(!d)return false;repo=d.repo;token=d.token;
-    for(const k in files){const f=await mem.get('f-'+k);if(f){data[k]=f.j;sha[k]=f.sha}}
-    begin();return true;
+  // 'open', 'locked' (needs the passcode), 'old' (connected before passcodes existed) or 'new'
+  async status(){
+    const d=await mem.get('device');if(!d)return'new';
+    repo=d.repo;if(d.v!==2){token=d.token;return'old'}
+    device=d;const k=await mem.get('lock');if(!k)return'locked';
+    try{await openWith(k);return'open'}catch{return'locked'}
   },
-  async connect(r,t){
+  async unlock(code,stay){
+    const k=await lockFrom(code,device.salt,device.iter);
+    try{await openWith(k)}catch{throw fail('passcode','Wrong passcode.')}
+    if(stay)await mem.set('lock',k);
+  },
+  // Adds a passcode to a device that was connected before passcodes existed.
+  async upgrade(code,stay){good(code);await queue(pullNow);await protect(code,stay);begin()},
+  // On a device that is already open, this only replaces the key and keeps the passcode.
+  async connect(r,t,code,stay){
     const m=/^(?:https?:\/\/github\.com\/)?([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(r.trim());if(!m)throw fail('repo','Write the repository as name/job-tracker.');
+    if(!lock)good(code);
     const was=[repo,token,branch];
     [repo,token,branch]=[m[1]+'/'+m[2],t.trim(),''];
     try{if(!token)throw fail('key','Paste your GitHub key.');await queue(pullNow)}catch(e){[repo,token,branch]=was;throw e}
-    await mem.set('device',{repo,token});navigator.storage?.persist?.();begin();
+    if(lock)await keep(lock,device.salt,device.iter,!!(await mem.get('lock')));else await protect(code,stay);
+    navigator.storage?.persist?.();begin();
   },
+  // The key, still locked with the passcode, for connecting another device
+  code:()=>'JOBS1.'+b64(te.encode(JSON.stringify({r:device.repo,s:b64(device.salt),i:device.iter,t:b64(device.token)}))),
+  async useCode(text,code,stay){
+    let j,salt,sealed;try{j=JSON.parse(td.decode(unb64(/^JOBS1\.([\w+/=\s]+)$/.exec(text.trim())[1])));salt=unb64(j.s);sealed=unb64(j.t)}catch{throw fail('code','That setup code is not complete. Copy it again.')}
+    const k=await lockFrom(code,salt,j.i);let t;try{t=await unseal(k,sealed,'key')}catch{throw fail('passcode','Wrong passcode. Use the one you chose on the other device.')}
+    const was=[repo,token,branch];
+    [repo,token,branch]=[j.r,t,''];
+    try{await queue(pullNow)}catch(e){[repo,token,branch]=was;throw e}
+    await keep(k,salt,j.i,stay);navigator.storage?.persist?.();begin();
+  },
+  async lock(){await mem.del('lock');location.reload()},
   async cvFile(){if(!cv)throw fail('missing','There is no CV in the repository.');return new File([await blob(cv.sha)],cv.name,{type:'application/pdf'})},
   // Saving this file starts the search workflow on GitHub.
   searchNow:()=>queue(async()=>{await pullNow();const t=(await gh('GET','/git/trees/'+encodeURIComponent(branch)+'?recursive=1')).tree.find(f=>f.path===ASK);await put(ASK,{at:new Date().toISOString()},t?.sha,'Search for jobs now')}),
