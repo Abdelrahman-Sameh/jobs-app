@@ -17,5 +17,6 @@ Tests (all but the first drive Microsoft Edge on Windows, with a pretend GitHub)
     node tests/data.test.mjs
     node tests/app.test.mjs path/to/job-tracker [screenshot folder]
     node tests/screens.test.mjs path/to/job-tracker [screenshot folder]
+    node tests/search.test.mjs path/to/job-tracker [screenshot folder]
     node tests/every.test.mjs path/to/job-tracker
     node tests/random.test.mjs path/to/job-tracker [seed] [steps]

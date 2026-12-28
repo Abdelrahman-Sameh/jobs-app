@@ -64,6 +64,10 @@ test('advice fits the numbers',()=>{
 test('market counts skills once per open job',()=>{
   const{jobs}=make({a:rec({gaps:['Yocto']}),b:rec({gaps:['Yocto','Rust'],v:'yes'}),c:rec({verdict:'Check'}),old:rec({parts:undefined})}),m=D.market(jobs);assert.equal(m.n,2);assert.deepEqual([m.have,m.miss],[[['C / C++',2]],[['Yocto',2],['Rust',1]]]);assert.deepEqual(m.where,[['se',{n:3,visa:1}]]);
 });
+test('a search is due when the last one and the last request are old',()=>{
+  const h=n=>({at:new Date(NOW-n*36e5).toISOString()}),d=(s,a,x={})=>D.due(s,a,x,NOW);
+  assert.deepEqual([d(h(2)),d(h(4)),d(h(4),h(1)),d(h(9),h(4)),d(h(4),h(5)),d(h(4),null,{auto:false}),d(h(4),null,{auto:true}),d({}),d(null),d({at:'?'}),d(h(-5)),d(h(4),{at:'?'})],[false,true,false,true,true,false,true,false,false,false,false,true]);
+});
 test('messages and letter use only confirmed facts',()=>{
   const p={name:'N',location:'Here',current_employer:'acme',current_title:'Engineer',career_start:'2022-12',needs_visa_sponsorship:true,skills:[{name:'QNX',weight:9,confirmed:true,sentence:'wrote QNX policies'},{name:'Rust',weight:9,confirmed:false,sentence:'wrote Rust'}]},j=make({a:rec({skills:['QNX','Rust']})}).jobs[0],m=T.messages(j,p,4),l=T.letter(j,p,{phone:'1'});
   assert.equal(m.length,5);assert.ok(!JSON.stringify(m).includes('Rust')&&!l.includes('Rust')&&l.includes('Wrote QNX policies'));assert.match(m[1][2],/relocating to Sweden/);assert.equal(T.messages(make({a:rec({region:'Egypt',cc:['eg']})}).jobs[0],p,4).length,4);assert.ok(!/undefined|null|NaN/.test(JSON.stringify(m)+l));

@@ -5,7 +5,8 @@ export function start(folder,port=0){
   const s={files:{},blobs:{},priv:true,down:false,token:'test-key',beforePut:null,puts:[],stale:null,off:false};
   const sha=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
   s.add=(n,b)=>{b=Buffer.from(b);const h=sha(b);s.blobs[h]=b;s.files[n]=h;return h};s.read=n=>JSON.parse(s.blobs[s.files[n]]);
-  for(const f of['state.json','profile.json'])s.add(f,fs.readFileSync(path.join(folder,f)));s.add('CV.pdf','%PDF-1.4 test');
+  // the last search was just now, or the app would start one by itself
+  s.add('state.json',JSON.stringify({...JSON.parse(fs.readFileSync(path.join(folder,'state.json'))),at:new Date().toISOString()}));s.add('profile.json',fs.readFileSync(path.join(folder,'profile.json')));s.add('CV.pdf','%PDF-1.4 test');
   const srv=http.createServer(async(q,r)=>{
     const u=new URL(q.url,'http://x'),me='http://localhost:'+srv.address().port;
     const send=(c,b,t='application/json')=>{r.writeHead(c,{'Content-Type':t,'Cache-Control':'no-store'});r.end(typeof b==='string'||Buffer.isBuffer(b)?b:JSON.stringify(b))};

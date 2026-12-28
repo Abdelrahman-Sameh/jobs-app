@@ -140,10 +140,10 @@ window.store={
   },
   async lock(){await mem.del('lock');location.reload()},
   async cvFile(){if(!cv)throw fail('missing','There is no CV in the repository.');return new File([await blob(cv.sha)],cv.name,{type:'application/pdf'})},
-  // Saving this file starts the search workflow on GitHub.
-  searchNow:()=>queue(async()=>{
-    await pullNow();const next={at:new Date().toISOString()},r=await put(ASK,next,sha.ask,'Search for jobs now');
-    replace('ask');data.ask=next;sha.ask=r.content.sha;await cache('ask');tell(null,true);
+  // Saving this file starts the search workflow on GitHub. `still` is asked again after looking for changes, because another device may have been faster.
+  searchNow:still=>queue(async()=>{
+    await pullNow();if(still&&!still())return false;const next={at:new Date().toISOString()},r=await put(ASK,next,sha.ask,'Search for jobs now');
+    replace('ask');data.ask=next;sha.ask=r.content.sha;await cache('ask');tell(null,true);return true;
   }),
   async forget(){await mem.clear();location.hash='';location.reload()}
 };

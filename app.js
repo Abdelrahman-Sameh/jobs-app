@@ -56,7 +56,7 @@ function warning(){
   if(problem)h+=`<div class="note">${esc(problem.message)}${problem.code==='offline'?' You can still read everything here.':''}${problem.code==='key'?'<br><button data-go="#connect">Enter a new key</button>':''}</div>`;
   const left=store.info().expires?Math.ceil((Date.parse(store.info().expires)-Date.now())/DAY):99;
   if(left<=14)h+=`<div class="note">Your GitHub key stops working in ${plural(Math.max(left,0),'day')}.<br><button data-go="#connect">Enter a new key</button></div>`;
-  const t=state().at,w=waiting();if(w>=20&&w<600)h+=`<div class="note">The search that you started ${ago(store.data.ask.at)} has not finished. GitHub may be busy.</div>`;
+  const t=state().at,w=waiting();if(w>=20&&w<600)h+=`<div class="note">The search that started ${ago(store.data.ask.at)} has not finished. GitHub may be busy.</div>`;
   else if(w==null&&t&&Date.now()-Date.parse(t)>26*36e5)h+=`<div class="note">The last search was ${ago(t)}.<br><button data-act="search">Search now</button></div>`;
   return h;
 }
@@ -147,6 +147,7 @@ function settingsView(){
 <div class="two"><label>Oldest posting<select name="maxAge">${opts([[14,'2 weeks'],[30,'1 month'],[45,'6 weeks'],[60,'2 months'],[90,'3 months'],[180,'6 months']],s.maxAge)}</select></label><label>Lowest match<select name="least">${opts([40,50,55,60,65].map(x=>[x,x+'%']),s.least)}</select></label></div>
 ${Object.entries(T_).map(([r,cs])=>`<fieldset><legend>${esc(r)}</legend>${cs.length>3?`<p class="row small"><button type="button" class="plain" data-all="${esc(r)}">Choose all</button><button type="button" class="plain" data-none="${esc(r)}">Choose none</button></p>`:''}<div class="two">${cs.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([c,n])=>`<label class="tick"><input type="checkbox" name="cc" value="${esc(c)}" data-region="${esc(r)}"${off.has(c)?'':' checked'}> ${esc(n)}</label>`).join('')}</div></fieldset>`).join('')||'<p class="soft">The list of countries appears after the next search.</p>'}
 ${more.length?`<details><summary>Skills you have that are not in your CV</summary><p class="small soft">Tick only what you could explain in an interview. It raises the match of jobs that ask for it. Your CV and letters stay as they are.</p><div class="two">${more.map(k=>`<label class="tick"><input type="checkbox" name="know" value="${esc(k)}"${know.has(k)?' checked':''}> ${esc(k)}</label>`).join('')}</div></details>`:''}
+<h2>When to search</h2><label class="tick"><input type="checkbox" name="auto"${s.auto===false?'':' checked'}> Search by itself when I open the app</label><p class="small soft">Only if the last search is more than ${D.STALE} hours old. GitHub’s own searches often start late.</p>
 <h2>Your goals</h2><div class="two"><label>Applications per week<input name="goal" type="number" min="1" max="70" value="${+s.goal}"></label><label>Follow up after<select name="follow">${opts([5,7,10,14,21].map(x=>[x,x+' days']),s.follow)}</select></label></div>
 ${s.block?.length?`<h2>Hidden companies</h2>${s.block.map(b=>`<div class="copy"><span>${esc(b)}</span><button type="button" data-act="unblock" data-name="${esc(b)}">Show again</button></div>`).join('')}`:''}
 <p class="row gap"><button class="go">Save the settings</button></p></form>`;
@@ -154,7 +155,7 @@ ${s.block?.length?`<h2>Hidden companies</h2>${s.block.map(b=>`<div class="copy">
 function reportView(){
   const s=state(),h=s.hidden,runs=(s.runs||[]).slice(-14).reverse(),sites=count('site',j=>[j.site]),t=x=>new Date(x).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}),n=x=>x.toLocaleString('en-GB');
   return`${back}<h1>Search report</h1>${warning()}<p>${esc(searched())}</p>${searchButton('')}
-<h2>When it searches</h2><p>Every morning it reads all postings again and removes closed and old ones. Then it looks for new ones about every 3 hours until the evening. GitHub sometimes starts a search late.</p>
+<h2>When it searches</h2><p>Every morning it reads all postings again and removes closed and old ones. Then it looks for new ones about every 3 hours until the evening. GitHub often starts these hours late.${settings().auto===false?'':` So the app also starts one when you open it and the last is more than ${D.STALE} hours old.`}</p>
 ${s.problems?.length?`<div class="note">Not fully searched last time: ${esc(s.problems.join(', '))}. The next search tries again.</div>`:''}
 ${runs.length?`<table><tr><th>When</th><th class="n">Read</th><th class="n">New</th><th class="n">Removed</th><th class="n">In your list</th></tr>${runs.map(r=>`<tr><td>${esc(t(r.at))}${r.full?'<br><span class="soft">full search</span>':''}</td><td class="n">${n(r.read)}</td><td class="n">${r.new}${r.strong?`<br><span class="good">${r.strong} strong</span>`:''}</td><td class="n">${r.closed+r.old}</td><td class="n">${n(r.total)}</td></tr>`).join('')}</table>`:''}
 ${h?`<h2>Why jobs are hidden</h2><p>The last full search read ${n(h.read)} postings. ${n(h.fit)} had a fitting title. These were left out:</p><ul>${h.same?`<li>${n(h.same)} were the same job on another site</li>`:''}${Object.entries(T.HIDDEN).filter(([k])=>h[k]).map(([k,w])=>`<li>${n(h[k])} ${w}</li>`).join('')}</ul><p><a href="#settings">Change the limits</a></p>`:''}
@@ -296,13 +297,13 @@ document.addEventListener('submit',e=>{
         else await store[f.id](raw('code'),stay);
       }catch(x){err.textContent=x.message;err.hidden=false;return}finally{b.textContent=name}
       const at=f.id==='unlock'&&!/^#(connect|code)?$/.test(location.hash)?location.hash:'#today';
-      ready=true;problem=null;cvFile=null;where='';if(location.hash&&location.hash!==at)location.hash=at;else draw();
+      ready=true;problem=null;cvFile=null;where='';if(location.hash&&location.hash!==at)location.hash=at;else draw();auto();
       if(f.id==='unlock')store.pull().catch(()=>{});else toast('Connected');
     }else if(f.id==='details'){await store.change('Update my details',d=>{d.details={...d.details,...v}});where='';location.hash='#more';toast('Details saved')}
     else if(f.id==='settings'){
       const words=x=>(x||'').split(',').map(s=>s.trim()).filter(Boolean),boxes=[...f.querySelectorAll('[name=cc]')],off=boxes.filter(x=>!x.checked).map(x=>x.value);
       if(boxes.length&&off.length===boxes.length){toast('Choose at least one country.');return}
-      await change('Change the settings',s=>Object.assign(s,{titles:words(v.titles),skip:words(v.skip),maxAge:+v.maxAge,least:+v.least,goal:Math.min(70,Math.max(1,+v.goal||D.DEFAULTS.goal)),follow:+v.follow},boxes.length?{off}:{},f.elements.know?{know:[...f.querySelectorAll('[name=know]:checked')].map(x=>x.value)}:{}));
+      await change('Change the settings',s=>Object.assign(s,{titles:words(v.titles),skip:words(v.skip),maxAge:+v.maxAge,least:+v.least,goal:Math.min(70,Math.max(1,+v.goal||D.DEFAULTS.goal)),follow:+v.follow,auto:f.elements.auto.checked},boxes.length?{off}:{},f.elements.know?{know:[...f.querySelectorAll('[name=know]:checked')].map(x=>x.value)}:{}));
       where='';location.hash='#more';toast('Settings saved','Search now',acts.search);
     }else if(f.id==='rate'){
       if(!v.text){toast('Paste the text of the posting first.');return}
@@ -317,6 +318,12 @@ document.addEventListener('submit',e=>{
   },b);
 });
 addEventListener('hashchange',()=>{run(flush);draw()});
-store.on(({error,changed})=>{const was=problem?.message;problem=error||null;if(error?.code!=='offline'&&error)console.warn(error.message);if(ready&&!typing()&&(changed||was!==problem?.message))draw(true)});
+// Starts a search when the last one is old. It never shows an error: the next look for changes tries again.
+let tried=0;
+function auto(){
+  const old=()=>D.due(state(),store.data.ask,settings());if(!ready||document.hidden||Date.now()-tried<6e5||!old())return;
+  tried=Date.now();const when=ago(state().at);store.searchNow(old).then(started=>started&&toast(`The last search was ${when}, so a new one has started.`),()=>{});
+}
+store.on(({error,changed})=>{const was=problem?.message;problem=error||null;if(error?.code!=='offline'&&error)console.warn(error.message);if(ready&&!typing()&&(changed||was!==problem?.message))draw(true);if(!error)auto()});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 run(async()=>{gate=await store.status();ready=gate==='open';draw();if(ready)store.pull().catch(()=>{})});
