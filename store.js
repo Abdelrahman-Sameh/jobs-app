@@ -3,7 +3,10 @@
 {
 const API='https://api.github.com',MINE='app/mine.json',ASK='app/search-now.json';
 const te=new TextEncoder(),td=new TextDecoder(),fail=(code,msg)=>Object.assign(Error(msg),{code});
-const files={state:'state.json',profile:'profile.json',mine:MINE},data={state:null,profile:null,mine:null},sha={},old={state:new Set,profile:new Set,mine:new Set};
+const files={state:'state.json',profile:'profile.json',mine:MINE,ask:ASK},data={state:null,profile:null,mine:null,ask:null},sha={};
+// GitHub can briefly answer with the version before our own save, so a version that was replaced is ignored for a minute.
+// Not for longer: a file can really go back to an earlier version, for example when you restore it on GitHub.
+const replaced={},outdated=s=>Date.now()-(replaced[s]||0)<60000,replace=k=>{if(sha[k])replaced[sha[k]]=Date.now()};
 let device=null,lock=null,repo='',token='',branch='',cv=null,expires=null,fresh=false,chain=Promise.resolve(),subs=[];
 
 const idb=new Promise((ok,no)=>{const r=indexedDB.open('jobs-app',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -38,19 +41,19 @@ async function openWith(k){
   begin();
 }
 
-async function gh(method,path,body){
+async function gh(method,path,body,raw){
   let r;
-  try{r=await fetch(API+'/repos/'+repo+path,{method,cache:'no-store',signal:AbortSignal.timeout(20000),headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},body:body&&JSON.stringify(body)})}
+  try{r=await fetch(API+'/repos/'+repo+path,{method,cache:'no-store',signal:AbortSignal.timeout(20000),headers:{Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28'},body:body&&JSON.stringify(body)})}
   catch{throw fail('offline','No connection to GitHub. Check the internet, then try again.')}
   const ex=/^(\d{4}-\d\d-\d\d)/.exec(r.headers.get('github-authentication-token-expiration')||'');if(ex)expires=ex[1];
-  if(r.ok)return r.json();
+  if(r.ok)return raw?new Uint8Array(await r.arrayBuffer()):r.json();
   if(r.status===401)throw fail('key','GitHub did not accept the key. It may have expired, or part of it is missing.');
   if(r.status===404)throw fail('missing','GitHub cannot find that repository with this key. Check that you chose job-tracker under “Only select repositories”.');
   if(r.status===409||r.status===422)throw fail('conflict','Another device saved at the same moment. Try again.');
   if(r.status===403||r.status===429)throw fail('denied',r.headers.get('x-ratelimit-remaining')==='0'?'GitHub asks for a pause. Try again in a few minutes.':'This key cannot save. It needs “Contents: Read and write”.');
   throw fail('server','GitHub had a problem ('+r.status+'). Try again.');
 }
-const blob=async s=>unb64((await gh('GET','/git/blobs/'+s)).content);
+const blob=s=>gh('GET','/git/blobs/'+s,undefined,true); // the plain file: compressed on the way, a tenth of the size
 const put=(path,obj,s,message)=>gh('PUT','/contents/'+path,{message,branch,content:b64(te.encode(JSON.stringify(obj,null,1))),...(s?{sha:s}:{})});
 async function check(){
   const r=await gh('GET','');
@@ -58,7 +61,7 @@ async function check(){
   if(r.permissions&&!r.permissions.push)throw fail('denied','This key cannot save. It needs “Contents: Read and write”.');
   branch=r.default_branch;
 }
-const tell=error=>subs.forEach(f=>f({error,expires}));
+const tell=(error,changed)=>subs.forEach(f=>f({error,changed}));
 async function pullNow(){
   if(!branch)await check();
   const tree=(await gh('GET','/git/trees/'+encodeURIComponent(branch)+'?recursive=1')).tree,at=p=>tree.find(f=>f.path===p&&f.type==='blob')?.sha;
@@ -66,14 +69,15 @@ async function pullNow(){
   // Your own file never disappears in normal use, so a missing one is an alarm and not an empty list.
   if(sha.mine&&!at(MINE)&&!fresh)throw fail('lost','Your saved statuses are missing on GitHub. Nothing on this device was changed. Restore “app/mine.json” from the repository history.');
   const pdf=tree.find(f=>/^[^/]+\.pdf$/i.test(f.path));cv=pdf?{name:pdf.path,sha:pdf.sha}:null;
+  let changed=false;
   await Promise.all(Object.entries(files).map(async([k,p])=>{
-    const s=at(p);if(!s)return;
+    const s=at(p);if(!s){if(k==='ask'){delete sha.ask;data.ask=null}return}
     if(k==='mine')fresh=false;
-    if(s===sha[k]||old[k].has(s))return; // GitHub can briefly answer with the version before our own save
+    if(s===sha[k]||outdated(s))return;
     let j;try{j=JSON.parse(td.decode(await blob(s)))}catch(e){if(e.code)throw e;throw fail('damaged','“'+p+'” cannot be read. Restore an earlier version on GitHub.')}
-    if(sha[k])old[k].add(sha[k]);data[k]=j;sha[k]=s;await cache(k);
+    replace(k);data[k]=j;sha[k]=s;changed=true;await cache(k);
   }));
-  tell();
+  tell(null,changed);
 }
 const queue=f=>{const p=chain.then(f);chain=p.catch(()=>{});return p};
 const pull=()=>queue(pullNow).catch(e=>{tell(e);throw e});
@@ -82,10 +86,11 @@ const empty=()=>({v:1,jobs:{},details:{}});
 const change=(message,f)=>queue(async()=>{
   for(let n=0;;n++){
     const next=structuredClone(data.mine||empty());f(next);
+    next.saved=new Date().toISOString(); // makes every save a new version, also when a change is undone
     try{
       const r=await put(MINE,next,sha.mine,message);
-      if(sha.mine)old.mine.add(sha.mine);else fresh=true;
-      data.mine=next;sha.mine=r.content.sha;await cache('mine');tell();return;
+      if(sha.mine)replace('mine');else fresh=true;
+      data.mine=next;sha.mine=r.content.sha;await cache('mine');tell(null,true);return;
     }catch(e){
       if(e.code!=='conflict'||n>5){tell(e);throw e}
       await new Promise(r=>setTimeout(r,250*2**n));await pullNow();
@@ -136,7 +141,10 @@ window.store={
   async lock(){await mem.del('lock');location.reload()},
   async cvFile(){if(!cv)throw fail('missing','There is no CV in the repository.');return new File([await blob(cv.sha)],cv.name,{type:'application/pdf'})},
   // Saving this file starts the search workflow on GitHub.
-  searchNow:()=>queue(async()=>{await pullNow();const t=(await gh('GET','/git/trees/'+encodeURIComponent(branch)+'?recursive=1')).tree.find(f=>f.path===ASK);await put(ASK,{at:new Date().toISOString()},t?.sha,'Search for jobs now')}),
+  searchNow:()=>queue(async()=>{
+    await pullNow();const next={at:new Date().toISOString()},r=await put(ASK,next,sha.ask,'Search for jobs now');
+    replace('ask');data.ask=next;sha.ask=r.content.sha;await cache('ask');tell(null,true);
+  }),
   async forget(){await mem.clear();location.hash='';location.reload()}
 };
 }

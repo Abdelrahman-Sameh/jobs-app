@@ -2,7 +2,7 @@
 import http from 'node:http';import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';
 const root=path.join(import.meta.dirname,'..');
 export function start(folder,port=0){
-  const s={files:{},blobs:{},priv:true,down:false,token:'test-key',beforePut:null,puts:[],stale:null};
+  const s={files:{},blobs:{},priv:true,down:false,token:'test-key',beforePut:null,puts:[],stale:null,off:false};
   const sha=b=>crypto.createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
   s.add=(n,b)=>{b=Buffer.from(b);const h=sha(b);s.blobs[h]=b;s.files[n]=h;return h};s.read=n=>JSON.parse(s.blobs[s.files[n]]);
   for(const f of['state.json','profile.json'])s.add(f,fs.readFileSync(path.join(folder,f)));s.add('CV.pdf','%PDF-1.4 test');
@@ -17,7 +17,7 @@ export function start(folder,port=0){
       const pre='/repos/me/job-tracker/';if(!p.startsWith(pre))return send(404,{});const rest=p.slice(pre.length);
       const tree=()=>({tree:Object.entries(s.files).map(([path,sha])=>({path,sha,type:'blob'}))});
       if(rest==='git/trees/main'){if(s.stale){const x=s.stale;s.stale=null;return send(200,x)}return send(200,tree())}
-      if(rest.startsWith('git/blobs/')){const b=s.blobs[rest.slice(10)];return b?send(200,{content:b.toString('base64').replace(/.{60}/g,'$&\n')}):send(404,{})}
+      if(rest.startsWith('git/blobs/')){const b=s.blobs[rest.slice(10)];return!b?send(404,{}):/raw/.test(q.headers.accept)?send(200,b,'application/vnd.github.raw+json'):send(200,{content:b.toString('base64').replace(/.{60}/g,'$&\n')})}
       if(rest.startsWith('contents/')&&q.method==='PUT'){
         const n=rest.slice(9),j=JSON.parse(body);if(s.beforePut){const f=s.beforePut;s.beforePut=null;f(n)}
         if(s.files[n]&&!j.sha)return send(422,{});if(j.sha&&s.files[n]!==j.sha)return send(409,{});
@@ -25,7 +25,7 @@ export function start(folder,port=0){
       }
       return send(404,{});
     }
-    const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));
+    if(s.off)return q.socket.destroy();const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));
     if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory())return send(404,'no','text/plain');
     const t={'.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png','.css':'text/css'}[path.extname(f)]||'text/plain';
     let b=fs.readFileSync(f);if(/\.(html|js)$/.test(f))b=b.toString().replaceAll('https://api.github.com',f.endsWith('.html')?me:me+'/gh');

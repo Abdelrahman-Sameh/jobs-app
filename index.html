@@ -7,9 +7,28 @@
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Jobs">
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png"><link rel="stylesheet" href="style.css">
 </head><body>
-<nav id="nav" hidden><a href="#today">Today</a><a href="#jobs">Jobs</a><a href="#more">More</a></nav>
+<svg width="0" height="0" class="off" aria-hidden="true"><defs>
+<symbol id="i-today" viewBox="0 0 20 20"><path d="M10 2v16M10 4H4L2 6l2 2h6M10 9h6l2 2-2 2h-6"/></symbol>
+<symbol id="i-jobs" viewBox="0 0 20 20"><path d="M7 5h11M7 10h11M7 15h11M2.500 5h.01M2.500 10h.01M2.500 15h.01"/></symbol>
+<symbol id="i-progress" viewBox="0 0 20 20"><path d="M3 17V11M8 17V7M13 17V9M18 17V3"/></symbol>
+<symbol id="i-more" viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h14"/></symbol>
+<symbol id="i-age" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.500"/><path d="M10 5.500V10l3 2"/></symbol>
+<symbol id="i-visa" viewBox="0 0 20 20"><rect x="4" y="2" width="12" height="16" rx="2"/><circle cx="10" cy="8.500" r="3"/><path d="M7.500 15h5"/></symbol>
+<symbol id="i-clearance" viewBox="0 0 20 20"><path d="M10 2l7 2.500V10c0 4-3 6.500-7 8-4-1.500-7-4-7-8V4.500z"/></symbol>
+<symbol id="i-nationals" viewBox="0 0 20 20"><path d="M4 18V3h11l-2.500 4L15 11H4"/></symbol>
+<symbol id="i-lang" viewBox="0 0 20 20"><path d="M3 3h14v10H9l-4 4v-4H3z"/></symbol>
+<symbol id="i-years" viewBox="0 0 20 20"><rect x="2.500" y="6" width="15" height="11" rx="2"/><path d="M7 6V3.500h6V6M2.500 11h15"/></symbol>
+<symbol id="i-contract" viewBox="0 0 20 20"><path d="M5 2h7l4 4v12H5zM12 2v4h4M8 11h5M8 14h5"/></symbol>
+<symbol id="i-mode" viewBox="0 0 20 20"><path d="M2.500 10L10 3l7.500 7M5 8v9h10V8"/></symbol>
+<symbol id="i-salary" viewBox="0 0 20 20"><rect x="2" y="5" width="16" height="10" rx="1.500"/><circle cx="10" cy="10" r="2.300"/></symbol>
+<symbol id="i-again" viewBox="0 0 20 20"><path d="M4 8a6.500 6.500 0 0111.500-2M16 3v3.500h-3.500M16 12a6.500 6.500 0 01-11.500 2M4 17v-3.500h3.500"/></symbol>
+<symbol id="i-thin" viewBox="0 0 20 20"><path d="M3 6h14M3 11h7"/></symbol>
+<symbol id="i-seen" viewBox="0 0 20 20"><path d="M1.500 10S4.500 4.500 10 4.500 18.500 10 18.500 10 15.500 15.500 10 15.500 1.500 10 1.500 10z"/><circle cx="10" cy="10" r="2.300"/></symbol>
+</defs></svg>
+<nav id="nav" hidden><a href="#today"><svg class="i"><use href="#i-today"/></svg>Today</a><a href="#jobs"><svg class="i"><use href="#i-jobs"/></svg>Jobs</a><a href="#progress"><svg class="i"><use href="#i-progress"/></svg>Progress</a><a href="#more"><svg class="i"><use href="#i-more"/></svg>More</a></nav>
 <main id="main"><p class="soft">Opening…</p></main>
+<dialog id="sheet" aria-labelledby="sheet-title"><div id="sheet-body"></div></dialog>
 <div id="toast" role="status" aria-live="polite" hidden></div>
 <noscript>This app needs JavaScript.</noscript>
-<script src="store.js"></script><script src="app.js"></script>
+<script src="store.js"></script><script type="module" src="app.js"></script>
 </body></html>

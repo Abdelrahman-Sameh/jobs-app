@@ -1,121 +1,195 @@
-{
-const $=s=>document.querySelector(s),main=$('#main'),nav=$('#nav');
+// The screens and buttons. data.js works things out, texts.js holds the words, store.js reads and saves.
+import*as D from'./data.js';import*as T from'./texts.js';
+const $=s=>document.querySelector(s),main=$('#main'),nav=$('#nav'),dialog=$('#sheet');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const LANE=['Interested','Applied','Interview','Offer'],OUT=['Rejected','Not interested'],FOLLOW=10,DAY=864e5;
-const safe=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')?u:'';
-const today=()=>new Date().toLocaleDateString('sv');
-const ago=t=>{const h=(Date.now()-Date.parse(t))/36e5;return h<1?'less than an hour ago':h<48?Math.round(h)+' hours ago':Math.round(h/24)+' days ago'};
-const plural=(n,w)=>n+' '+w+(n===1?'':'s');
-let jobs=[],byId={},problem=null,dirty=null,shown={},filter={rate:'Worth a look',region:'All',stage:'Open',added:'Any time',q:''},limit=40;
-
-/* ---------- jobs: search results plus your own statuses ---------- */
-function build(){
-  const s=store.data.state||{},mine=store.data.mine?.jobs||{},labels=s.labels||{},group={};
-  const all=new Map;
-  for(const[id,m]of Object.entries(s.matches||{}))all.set(id,{...m,id,open:true});
-  for(const[id,m]of Object.entries(mine))if(!all.has(id)&&m.snap)all.set(id,{skills:[],reasons:[],verdict:'',score:0,region:'',...m.snap,id,open:id.startsWith('my:')});
-  for(const j of all.values()){const m=mine[j.id]||{};const l=labels[j.id]||{};j.stage=m.stage??l.stage??'';j.at=(m.stage!=null?m.at:l.at)||'';j.mine=m;(group[j.fp||j.id]||=[]).push(j)}
-  // The same posting under several company names counts once
-  jobs=Object.values(group).map(g=>{g.sort((a,b)=>!!b.stage-!!a.stage||b.score-a.score||(a.id<b.id?-1:1));g[0].also=g.slice(1).map(x=>x.company);return g[0]});
-  byId=Object.fromEntries(all);jobs.forEach(j=>byId[j.id]=j);
-}
-const latest=()=>jobs.reduce((d,j)=>j.first>d?j.first:d,'');
-const visa=j=>j.region==='Egypt'?'not needed in Egypt':j.visa||'not stated';
-const order={Yes:0,Check:1,Maybe:2,'':3},best=(a,b)=>order[a.verdict]-order[b.verdict]||(b.first||'').localeCompare(a.first||'')||(/mentioned|Sponsors/.test(b.visa)-/mentioned|Sponsors/.test(a.visa))||b.score-a.score;
-const lists=()=>({
-  talk:jobs.filter(j=>j.stage==='Interview'||j.stage==='Offer'),
-  chase:jobs.filter(j=>j.stage==='Applied'&&j.at&&Date.now()-Date.parse(j.at)>=FOLLOW*DAY),
-  apply:jobs.filter(j=>j.stage==='Interested'),
-  look:jobs.filter(j=>!j.stage&&j.open&&j.verdict==='Yes').sort(best)
-});
+const{DAY,LANE,OUT,plural,days,daysSince,country}=D,safe=u=>/^https:\/\/[^\s"'<>]+$/.test(u||'')?u:'',icon=id=>`<svg class="i" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const ago=t=>{const m=(Date.now()-Date.parse(t))/6e4;return m<2?'just now':m<60?Math.round(m)+' minutes ago':m<48*60?plural(Math.round(m/60),'hour')+' ago':Math.round(m/1440)+' days ago'};
+const opts=(list,cur)=>list.map(o=>{const[v,t]=Array.isArray(o)?o:[o,o];return`<option value="${esc(v)}"${String(v)===String(cur)?' selected':''}>${esc(t)}</option>`}).join('');
+const own=()=>store.data.mine||{},state=()=>store.data.state||{},profile=()=>store.data.profile||{},details=()=>own().details||{};
+const settings=()=>({...D.DEFAULTS,maxAge:state().limits?.age||D.DEFAULTS.maxAge,least:state().limits?.least||D.DEFAULTS.least,...own().settings});
+const phone=()=>/iPhone|iPad/.test(navigator.userAgent),named=s=>s==='Not interested'?'Not for me':s;
+// How this device likes to look at the list. Not private, so it is kept outside the locked storage.
+const view={f:{...D.NOFILTER},sort:'chance',site:{title:'embedded security engineer',cc:'de'}};
+try{const v=JSON.parse(localStorage.getItem('jobs-app.view')||'{}');Object.assign(view.f,v.f,{q:''});if(D.SORTS[v.sort])view.sort=v.sort;Object.assign(view.site,v.site)}catch{}
+const remember=()=>{try{localStorage.setItem('jobs-app.view',JSON.stringify({...view,f:{...view.f,q:''}}))}catch{}};
+let jobs=[],byId={},problem=null,dirty=null,shown={},limit=30,panel=false,cvFile=null;
 
 /* ---------- saving ---------- */
-const snap=j=>({title:j.title,company:j.company,location:j.location,url:j.url,region:j.region,verdict:j.verdict,score:j.score,skills:j.skills,reasons:j.reasons,visa:j.visa,years:j.years,salary:j.salary});
-const edit=(j,what,f)=>store.change('Update a job',d=>{const m=d.jobs[j.id]||={};m.snap=snap(j);const s=f(m);if(what)(m.log||=[]).push({at:new Date().toISOString(),what});return s});
+const KEEP=['title','company','location','url','region','verdict','score','skills','reasons','visa','years','salary','posted','cc','kind','parts','gaps','v','flags','unmet','written','mode','contract','site'];
+const snap=j=>({...j.mine.snap,...Object.fromEntries(KEEP.filter(k=>j[k]!=null&&j[k]!=='').map(k=>[k,j[k]]))});
+const edit=(j,what,f)=>store.change('Update a job',d=>{const m=d.jobs[j.key]||={};m.snap=snap(j);const s=f(m);if(what)(m.log||=[]).push({at:new Date().toISOString(),what});return s});
+const change=(message,f)=>store.change(message,d=>f(d.settings||={}));
 async function stage(j,to){
   const was=j.stage,at=j.at;if(was===to)return;
   await edit(j,to||'Back to new',m=>{m.stage=to;m.at=new Date().toISOString()});
-  toast(to?'Marked “'+to+'”':'Status cleared','Undo',()=>edit(j,'Undo: '+(was||'new'),m=>{m.stage=was;m.at=at}));
+  const p=to==='Applied'?D.progress(jobs):null;
+  toast(to?`Marked “${named(to)}”.`+(p?` ${p.week} of ${settings().goal} this week.`:''):'Status cleared','Undo',()=>edit(j,'',m=>{m.stage=was;m.at=at;m.log?.pop()}));
 }
 let tt;
 function toast(text,label,act){
   clearTimeout(tt);const t=$('#toast');t.textContent='';t.append(text);
   if(label){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{t.hidden=true;run(act)};t.append(b)}
-  t.hidden=false;tt=setTimeout(()=>t.hidden=true,label?7000:4000);
+  t.hidden=false;tt=setTimeout(()=>t.hidden=true,label?7000:4500);
 }
 async function run(f,b){if(b)b.disabled=true;try{await f()}catch(e){toast(e.message||'That did not work. Try again.')}finally{if(b?.isConnected)b.disabled=false}}
 const copy=async(t,msg)=>{await navigator.clipboard.writeText(t);toast(msg||'Copied')};
 
-/* ---------- screens ---------- */
-const card=(j,quick)=>`<li><a class="t" href="#job/${encodeURIComponent(j.id)}">${esc(j.title)}</a><div>${esc([j.company,j.location].filter(Boolean).join(', '))}</div>
-<div class="small soft">${j.verdict?`<span class="v ${esc(j.verdict)}">${esc(j.verdict)} ${+j.score}</span> `:''}${j.stage?'<b>'+esc(j.stage)+'</b> ':''}${j.first&&j.first===latest()?'<b>New</b> ':''}${j.years!=null?'Asks '+plural(+j.years,'year')+'. ':''}Visa: ${esc(visa(j).toLowerCase())}.${j.open?'':' <b>Posting closed.</b>'}</div>
-${quick?`<div class="row"><button data-stage="Interested" data-id="${esc(j.id)}">Interested</button><button data-stage="Not interested" data-id="${esc(j.id)}">Not for me</button></div>`:''}</li>`;
-const section=(id,title,list,quick,max=5)=>{if(!list.length)return'';const n=shown[id]||max;return`<h2 id="${id}">${title}</h2><ul class="jobs">${list.slice(0,n).map(j=>card(j,quick)).join('')}</ul>${list.length>n?`<button data-more="${id}">Show more (${list.length-n} left)</button>`:''}`};
-const searched=()=>{const s=store.data.state,t=s?.at||'';return t?'Jobs searched '+ago(t)+'.':'Newest jobs from '+(latest()||'the first search')+'.'};
+/* ---------- pieces ---------- */
+const plate=(j,big)=>j.verdict?`<button class="plate ${esc(j.verdict)}" data-why="${esc(j.id)}" aria-label="${D.MATCH[j.verdict]}, ${+j.score} percent. Why?">${+j.score}<small>%</small></button>`:`<span class="plate btn none" title="No match rating">?</span>`;
+const place=j=>[j.company,j.location||(j.cc[0]?country(j.cc[0]):'')].filter(Boolean).join(', ');
+const badge=j=>j.stage?`<span class="stage${OUT.includes(j.stage)?' out':''}">${esc(named(j.stage))}</span> `:D.isNew(j)?'<span class="stage new">New</span> ':'';
+const tags=j=>`<button class="tags" data-why="${esc(j.id)}">${D.cardSigns(j).map(x=>`<span class="${x.tone}">${icon(x.id)}${esc(x.short)}</span>`).join('')}</button>`;
+const card=(j,quick)=>`<li class="job">${plate(j)}<div><a class="t" href="#job/${encodeURIComponent(j.id)}">${esc(j.title)}</a><div>${badge(j)}${esc(place(j))}</div>${tags(j)}${j.open?'':'<b>Posting closed.</b>'}
+${quick?`<div class="row"><button data-stage="Interested" data-id="${esc(j.id)}">Interested</button><button data-stage="Not interested" data-id="${esc(j.id)}">Not for me</button></div>`:''}</div></li>`;
+const section=(id,title,list,quick,extra='',max=5)=>{if(!list.length)return'';const n=shown[id]||max;return`<div class="head"><h2 id="${id}">${title}</h2>${extra}</div><ul class="jobs">${list.slice(0,n).map(j=>card(j,quick)).join('')}</ul>${list.length>n?`<button data-more="${id}">Show more (${list.length-n} left)</button>`:''}`};
+const track=(part,cls='')=>`<svg class="track" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="bg" width="100" height="10"/><rect class="fg ${cls}" width="${Math.max(0,Math.min(100,part*100)).toFixed(1)}" height="10"/></svg>`;
+const legend='<a class="small" href="#signs">Signs explained</a>',back='<p><a href="#more" data-act="back">Back</a></p>';
+const last=()=>(state().runs||[]).at(-1);
+// Minutes since a search was asked for on any device, or null when it has finished
+const waiting=()=>{const a=Date.parse(store.data.ask?.at),t=Date.parse(state().at)||0;return a>t?(Date.now()-a)/6e4:null};
+const searched=()=>{const t=state().at,r=last(),w=waiting();if(w!=null&&w<20)return'Searching now. New jobs appear here by themselves in a few minutes.';return t?`Searched ${ago(t)}`+(r?`: ${r.new} new, ${r.closed+r.old} removed`:'')+'.':'Waiting for the first search.'};
+const meters=j=>D.why(j).map(([n,got,most,text])=>`<div class="meter"><b>${n}</b><span>${got} of ${most}</span>${track(got/most)}<p>${esc(text)}</p></div>`).join('');
+const skills=j=>(j.skills.length?`<h3>Skills you have</h3><ul class="pick have">${j.skills.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:'')+(j.gaps.length?`<h3>Skills you do not have</h3><ul class="pick miss">${j.gaps.map(s=>`<li>${esc(s)}</li>`).join('')}</ul><p class="small soft">Did you work with one of these? Add it to your CV and letter, and tick it in <a href="#settings">Settings</a>. Leave it out if you did not.</p>`:'');
+const meaning=j=>`<ul class="mean">${D.signs(j).map(x=>`<li><span class="${x.tone}">${icon(x.id)}</span><div><b class="${x.tone==='info'?'':x.tone}">${esc(x.short)}</b><p>${esc(x.text)}</p>${x.quote?`<q>${esc(x.quote)}</q>`:''}</div></li>`).join('')}</ul>`;
 function warning(){
   let h='';
   if(problem)h+=`<div class="note">${esc(problem.message)}${problem.code==='offline'?' You can still read everything here.':''}${problem.code==='key'?'<br><button data-go="#connect">Enter a new key</button>':''}</div>`;
   const left=store.info().expires?Math.ceil((Date.parse(store.info().expires)-Date.now())/DAY):99;
   if(left<=14)h+=`<div class="note">Your GitHub key stops working in ${plural(Math.max(left,0),'day')}.<br><button data-go="#connect">Enter a new key</button></div>`;
-  const t=store.data.state?.at;if(t&&Date.now()-Date.parse(t)>30*36e5)h+=`<div class="note">The last search was ${ago(t)}.<br><button data-act="search">Search now</button></div>`;
+  const t=state().at,w=waiting();if(w>=20&&w<600)h+=`<div class="note">The search that you started ${ago(store.data.ask.at)} has not finished. GitHub may be busy.</div>`;
+  else if(w==null&&t&&Date.now()-Date.parse(t)>26*36e5)h+=`<div class="note">The last search was ${ago(t)}.<br><button data-act="search">Search now</button></div>`;
   return h;
 }
+
+/* ---------- Today ---------- */
 function todayView(){
-  const l=lists(),rows=[['talk','Interviews and offers'],['chase','Follow up'],['apply','Apply'],['look','Look at new jobs']],next=rows.find(([k])=>l[k].length)?.[0];
-  return`<section class="sign"><div><h1>Today</h1><p class="small">${esc(searched())}</p>${rows.map(([k,t])=>`<a href="#today" data-to="${k}" class="${l[k].length?k===next?'next':'':'none'}"><span>${t}</span><span>${l[k].length}</span></a>`).join('')}</div></section>${warning()}
-${section('talk','Interviews and offers',l.talk)}${section('chase','Follow up',l.chase)}${l.chase.length?'<p class="small soft">These applications have not changed for '+FOLLOW+' days. Open one and tap “I followed up”.</p>':''}${section('apply','Apply',l.apply)}${section('look','Look at new jobs',l.look,true)}
-${next?'':'<p class="gap">Nothing is waiting. <a href="#jobs">Browse all jobs</a> for more.</p>'}`;
+  const s=settings(),l=D.lists(jobs,s.follow),p=D.progress(jobs),rows=[['talk','Interviews and offers'],['chase','Follow up'],['apply','Apply'],['fresh','Look at new jobs']],next=rows.find(([k])=>l[k].length)?.[0];
+  return`<section class="sign"><div><h1>Today</h1><p class="small">${esc(searched())} <a href="#report">Report</a></p>${rows.map(([k,t])=>`<a href="#today" data-to="${k}" class="${l[k].length?k===next?'next':'':'none'}"><span>${t}</span><span>${l[k].length}</span></a>`).join('')}</div></section>${warning()}
+<div class="meter gap"><b>Applications this week</b><a href="#progress">${p.week} of ${s.goal}</a>${track(p.week/s.goal,p.week>=s.goal?'good':'')}</div>
+${section('talk','Interviews and offers',l.talk)}${section('chase','Follow up',l.chase)}${l.chase.length?`<p class="small soft">No change for ${s.follow} days or more. Open one, copy the follow-up message, then tap “I followed up”.</p>`:''}${section('apply','Apply',l.apply)}${section('fresh','Look at new jobs',l.fresh,true,legend)}${section('look',l.fresh.length?'More strong matches':'Strong matches to choose from',l.look,true,l.fresh.length?'':legend)}
+${next||l.look.length?'':'<p class="gap">Nothing is waiting. <a href="#jobs">Browse all jobs</a> for more.</p>'}`;
 }
-const opts=(list,cur)=>list.map(o=>`<option${o===cur?' selected':''}>${esc(o)}</option>`).join('');
-function found(){
-  const f=filter,q=f.q.toLowerCase(),l=latest();
-  return jobs.filter(j=>(f.rate==='Worth a look'||j.verdict===f.rate)&&(f.region==='All'||j.region===f.region)
-    &&(f.stage==='Open'?!OUT.includes(j.stage):f.stage==='No status'?!j.stage:j.stage===f.stage)&&(j.open||j.stage)&&(f.added==='Any time'||j.first===l)
-    &&(!q||[j.title,j.company,j.location,...(j.skills||[]),...j.also].join(' ').toLowerCase().includes(q))).sort(best);
+
+/* ---------- Jobs ---------- */
+const count=(k,get)=>{const n={};for(const j of jobs)if(j.open)for(const v of get(j))if(v)n[v]=(n[v]||0)+1;return Object.entries(n).sort((a,b)=>b[1]-a[1])};
+const results=()=>{const r=D.sorted(jobs.filter(j=>D.matches(j,view.f)),view.sort);return`<div class="head"><p class="soft">${plural(r.length,'job')}, ${D.SORTS[view.sort][0].toLowerCase()} first</p>${legend}</div><ul class="jobs">${r.slice(0,limit).map(j=>card(j)).join('')}</ul>${r.length>limit?`<button data-act="longer">Show more (${r.length-limit} left)</button>`:r.length?'':'<p>No job fits all of these filters. <button class="plain" data-act="clear">Clear the filters</button></p>'}`};
+function filterPanel(){
+  const f=view.f,sel=(k,label,list)=>`<label>${label}<select data-f="${k}">${opts(list,f[k])}</select></label>`,n=k=>([v,c])=>[v,`${k?k(v):v} (${c})`];
+  const regions=count('region',j=>[j.region]).filter(([r])=>r);
+  return`<div class="panel" id="panel"${panel?'':' hidden'}><div class="fields">${sel('match','Match',[['','All'],...Object.entries(D.MATCH)])}${sel('least','At least',[['','Any match'],...[60,70,80,90].map(x=>[x,x+'%'])])}${sel('where','Where',[['','Everywhere'],...regions.map(n()),...count('cc',j=>j.cc).filter(([c])=>c.length===2).map(n(country))])}
+${sel('kind','Kind of job',[['','All kinds'],...count('kind',j=>[j.kind]).map(n())])}${sel('age','First posted',[['','Any time'],['1','Since yesterday'],['3','Last 3 days'],['7','Last 7 days'],['14','Last 14 days'],['30','Last 30 days']])}${sel('stage','Status',[['open','Open jobs'],['none','No status yet'],...LANE,...OUT.map(o=>[o,named(o)]),['all','Everything']])}
+${sel('site','Found on',[['','All sites'],...count('site',j=>[j.site]).map(n())])}</div><button data-act="clear">Clear the filters</button></div>`;
 }
-const results=()=>{const r=found();return`<p class="soft">${plural(r.length,'job')}</p><ul class="jobs">${r.slice(0,limit).map(j=>card(j)).join('')}</ul>${r.length>limit?`<button data-act="longer">Show more (${r.length-limit} left)</button>`:''}`};
-const jobsView=()=>`<h1>Jobs</h1><div class="filters"><input id="q" type="search" placeholder="Germany, Bosch, QNX" aria-label="Search the jobs" value="${esc(filter.q)}">
-<select data-f="rate" aria-label="Rating">${opts(['Worth a look','Yes','Maybe','Check'],filter.rate)}</select><select data-f="region" aria-label="Region">${opts(['All','Europe','Gulf','Egypt','Unclear'],filter.region)}</select>
-<select data-f="stage" aria-label="Status">${opts(['Open','No status',...LANE,...OUT],filter.stage)}</select><select data-f="added" aria-label="Added">${opts(['Any time','Newest search'],filter.added)}</select></div><div id="results">${results()}</div><p class="gap"><a class="btn" href="#add">Add a job you found yourself</a></p>`;
-function letter(j){
-  const p=store.data.profile||{},d=store.data.mine?.details||{},start=p.career_start?new Date(p.career_start+(p.career_start.length===7?'-01':'')):null;
-  const did=(p.skills||[]).filter(s=>s.confirmed&&s.sentence&&(j.skills||[]).includes(s.name)).slice(0,4).map(s=>'- '+s.sentence[0].toUpperCase()+s.sentence.slice(1)+'.').join('\n')||'- [Add your most relevant experience here]';
-  const role=p.current_title?`I have been an ${p.current_title} at ${p.current_employer||'my company'}${start&&!isNaN(start)?' since '+start.toLocaleDateString('en-GB',{month:'long',year:'numeric'}):''}.`:'';
-  return`Dear Hiring Team,\n\nI am applying for the ${j.title} position at ${(j.company||'your company').replace(/\.$/,'')}. ${role}\n\nThe parts of my work closest to this role:\n${did}\n\n[One or two sentences in your own words: why this company and this role.]\n\nI would be glad to talk through any of this in more detail.\n\nKind regards,\n${[p.name,d.phone,d.email,p.linkedin].filter(Boolean).join('\n')}`;
-}
-const FIELDS=[['email','Email','email'],['phone','Phone','tel'],['notice','Notice period','text'],['salary','Salary expectation','text'],['german','German level','text'],['french','French level','text']];
+const quick=()=>`<div class="quick" role="group" aria-label="Quick filters">${D.QUICK.map(([k,t])=>`<button data-quick="${k}" aria-pressed="${!!view.f[k]}">${t}</button>`).join('')}</div>`;
+const jobsView=()=>{const n=D.active(view.f).filter(k=>!D.QUICK.some(q=>q[0]===k)).length;return`<div class="cols list"><div class="side"><h1>Jobs</h1><p class="find"><input id="q" type="search" placeholder="Germany, Bosch, QNX" aria-label="Search the jobs" value="${esc(view.f.q)}"></p>${filterPanel()}</div>
+<div>${quick()}<div class="bar"><label>Sort by<select data-sort aria-label="Sort by">${opts(Object.entries(D.SORTS).map(([k,v])=>[k,v[0]]),view.sort)}</select></label><button id="more-filters" data-act="panel" aria-expanded="${panel}">Filters${n?' ('+n+')':''}</button></div><div id="results">${results()}</div>
+<p class="gap row end"><a class="btn" href="#add">Add a job you found yourself</a><a class="btn" href="#sites">Search other sites</a></p></div></div>`};
+
+/* ---------- one job ---------- */
+const LEVELS=['','None','A1','A2','B1','B2','C1','C2'];
+const FIELDS=[['email','Email','email'],['phone','Phone','tel'],['notice','Notice period','text'],['salary','Salary expectation','text'],['german','German level','level'],['french','French level','level'],['languages','Other languages','text','For example: Italian B1, Swedish A2']];
 function answers(){
-  const p=store.data.profile||{},d=store.data.mine?.details||{};
+  const p=profile(),d=details();
   return[['Name',p.name],['Email',d.email],['Phone',d.phone],['LinkedIn',p.linkedin],['Where I live',p.location],['Education',p.education],['Notice period',d.notice],['Salary expectation',d.salary],['German',d.german],['French',d.french],['Needs visa sponsorship',p.needs_visa_sponsorship===true?'Yes (not for Egypt)':p.needs_visa_sponsorship===false?'No':'']];
 }
+const years=()=>{const p=profile();return p.career_start?Math.floor((Date.now()-Date.parse(p.career_start+'-01'))/(365.25*DAY)+.02):0};
+const toCopy=(name,hint,text)=>`<details><summary>${esc(name)}</summary><p class="small soft">${esc(hint)}</p><blockquote>${esc(text)}</blockquote><button data-copy="${esc(text)}">Copy</button></details>`;
 function jobView(id){
   const j=byId[id];if(!j)return`<h1>Job not found</h1><p>It may have been removed. <a href="#jobs">See all jobs</a></p>`;
-  const at=LANE.indexOf(j.stage),url=safe(j.url),m=j.mine;
-  return`<p><a href="#jobs" data-act="back">Back</a></p><h1>${esc(j.title)}</h1><p>${esc([j.company,j.location].filter(Boolean).join(', '))}</p>${warning()}${j.open?'':'<div class="note">This posting has closed. Your notes are kept.</div>'}
-<div class="lane" role="group" aria-label="Status">${LANE.map((s,i)=>`<button data-stage="${s}" data-id="${esc(id)}" aria-pressed="${i===at}" class="${i<=at?'done':''}"><i></i>${s}</button>`).join('')}</div>
-<div class="row">${OUT.map(s=>`<button data-stage="${s}" data-id="${esc(id)}" aria-pressed="${s===j.stage}"${s===j.stage?' class="go"':''}>${s==='Not interested'?'Not for me':s}</button>`).join('')}${j.stage?`<button data-stage="" data-id="${esc(id)}">Clear status</button>`:''}${j.stage==='Applied'?`<button data-act="chased" data-id="${esc(id)}">I followed up</button>`:''}</div>
-<dl class="gap">${[['Rating',j.verdict?`<span class="v ${esc(j.verdict)}">${esc(j.verdict)} ${+j.score}</span>`:'added by you'],['Years asked',esc(j.years??'not stated')],['Salary',esc(j.salary||'not stated')],['Visa',esc(visa(j))],['Languages',esc(j.languages||'')],['Your skills',esc((j.skills||[]).join(', '))],['Notes on fit',esc((j.reasons||[]).join('; '))],['Posted',esc(j.posted)],['Also listed by',esc((j.also||[]).join(', '))]].filter(x=>x[1]).map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
-<div class="row">${url?`<a class="btn go" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the posting to apply</a>`:''}<button data-act="cv">Get my CV</button>${visa(j)==='not stated'?'<button data-act="askvisa">Copy the visa question</button>':''}</div>
-<h2>Cover letter</h2><textarea id="letter" data-save="letter" data-id="${esc(id)}" rows="15" aria-label="Cover letter">${esc(m?.letter||letter(j))}</textarea><div class="row"><button data-act="letter">Copy the letter</button><span class="small soft">Your changes save by themselves.</span></div>
-<h2>Notes</h2><textarea data-save="notes" data-id="${esc(id)}" rows="4" aria-label="Notes" placeholder="Contact name, dates, salary talks">${esc(m?.notes||'')}</textarea>
-<h2>Answers for the form</h2>${answers().map(([k,v])=>`<div class="copy"><span><span class="soft small">${k}</span><br>${v?esc(v):'<a href="#details">Add it</a>'}</span>${v?`<button data-copy="${esc(v)}" aria-label="Copy ${k}">Copy</button>`:''}</div>`).join('')}
-${m?.log?.length?`<h2>History</h2><ul class="jobs">${m.log.slice().reverse().map(x=>`<li>${esc(x.what)} <span class="soft small">${esc(new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}))}</span></li>`).join('')}</ul>`:''}`;
+  const at=LANE.indexOf(j.stage),url=safe(j.url),m=j.mine,p=profile(),page=j.id.startsWith('fh::')&&j.open?'https://freehire.me/jobs/'+encodeURIComponent(j.id.slice(4)):'',stop=D.signs(j).filter(x=>x.tone==='bad').map(x=>x.short),ways=j.cc.map(c=>[c,T.permit(c)]).filter(x=>x[1]).slice(0,2);
+  const applying=!at||at<0,open=url?`<a class="btn${applying?' go':''}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open the posting${applying?' to apply':''}</a>`:'',cv='<button data-act="cv">Get my CV</button>';
+  return`<p><a href="#jobs" data-act="back">Back</a></p><div class="title">${plate(j)}<div><h1>${esc(j.title)}</h1><div>${badge(j)}${esc(place(j))}</div></div></div>${tags(j)}${warning()}${j.open?'':'<div class="note">This posting has closed. Your notes are kept.</div>'}
+<div class="cols right"><div>
+<div class="lane" role="group" aria-label="Status">${LANE.map((s,i)=>`<button data-stage="${s}" data-id="${esc(j.id)}" aria-pressed="${i===at}" class="${i<=at?'done':''}"><i></i>${s}</button>`).join('')}</div>
+<div class="row">${OUT.map(s=>`<button data-stage="${s}" data-id="${esc(j.id)}" aria-pressed="${s===j.stage}"${s===j.stage?' class="go"':''}>${named(s)}</button>`).join('')}${j.stage?`<button data-stage="" data-id="${esc(j.id)}">Clear status</button>`:''}${j.stage==='Applied'?`<button data-act="chased" data-id="${esc(j.id)}">I followed up</button>`:''}</div>
+${at===2?`<h2>Get ready for the interview</h2><p>Questions about the skills in this posting come first.</p><a class="btn go" href="#practice/${encodeURIComponent(j.id)}">Interview practice</a>`:''}
+${applying&&!OUT.includes(j.stage)?`<h2>Apply in 4 steps</h2><ol class="steps"><li><div>Read the posting, and check that it is still open.${stop.length?` <b class="bad">${esc(stop.join(', '))}.</b> Read that part first.`:''}<div class="row">${open}</div></div></li><li><div>Write your own reason into the <a href="#letter" data-to="letter-head">cover letter</a> and copy it.</div></li><li><div>Attach your CV and fill in the form with the <a href="#answers" data-to="answers">answers below</a>.<div class="row">${cv}</div></div></li><li><div>Send it, then tap <b>Applied</b> above.</div></li></ol>`:`<div class="row gap">${open}${cv}</div>`}
+${page?`<p class="small soft">Link not working? <a href="${esc(page)}" target="_blank" rel="noopener noreferrer">See the copy on freehire.me</a></p>`:''}
+<h2 id="letter-head">Cover letter</h2><textarea id="letter" data-save="letter" data-id="${esc(j.id)}" rows="15" aria-label="Cover letter">${esc(m.letter||T.letter(j,p,details()))}</textarea><div class="row"><button data-act="letter">Copy the letter</button><span class="small soft">Your changes save by themselves.</span></div>
+<h2>Messages to copy</h2>${T.messages(j,p,years()).map(x=>toCopy(...x)).join('')}
+<h2>Notes</h2><textarea data-save="notes" data-id="${esc(j.id)}" rows="4" aria-label="Notes" placeholder="Contact name, dates, salary talks">${esc(m.notes||'')}</textarea>
+<h2 id="answers">Answers for the form</h2>${answers().map(([k,v])=>`<div class="copy"><span><span class="soft small">${k}</span><br>${v?esc(v):'<a href="#details">Add it</a>'}</span>${v?`<button data-copy="${esc(v)}" aria-label="Copy ${k}">Copy</button>`:''}</div>`).join('')}
+</div><div><h2>What the posting tells you</h2>${meaning(j)}${ways.length&&j.region!=='Egypt'?`<p class="small">The permit: ${ways.map(([c,[n,u]])=>`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(country(c))}</a> (${esc(n)})`).join(', ')}</p>`:''}
+<h2>Why ${j.verdict?+j.score+'%':'there is no match yet'}</h2>${j.parts?meters(j)+skills(j):j.verdict?`<p>${esc(j.reasons.join('. '))}</p>`:m.snap?.text||!j.id.startsWith('my:')?`<p>${noMatch(j)}</p>`:`<form id="rate" data-id="${esc(j.id)}"><label>Text of the posting<span class="hint">Paste it to get a match and the visa signs.</span><textarea name="text" rows="5"></textarea></label><button class="go">Get the match</button></form>`}
+${j.also?.length?`<h2>Also posted on</h2><ul>${j.also.filter(a=>safe(a[3])).map(a=>`<li><a href="${esc(a[3])}" target="_blank" rel="noopener noreferrer">${esc(a[0])}</a>: ${esc([a[1],a[2]].filter(Boolean).join(', '))}</li>`).join('')}</ul>`:''}
+${m.log?.length?`<h2>History</h2><ul>${m.log.slice().reverse().map(x=>`<li>${esc(named(x.what))} <span class="soft small">${esc(new Date(x.at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'}))}</span></li>`).join('')}</ul>`:''}
+<p class="small soft gap">${[j.site&&'Found on '+esc(j.site),j.first&&'in your list since '+esc(new Date(j.first).toLocaleDateString('en-GB',{day:'numeric',month:'long'}))].filter(Boolean).join(', ')}${j.site||j.first?'.':''}</p>${j.company&&!j.stage?`<button data-act="block" data-id="${esc(j.id)}">Hide all jobs from ${esc(j.company)}</button>`:''}</div></div>`;
 }
-const addView=()=>`<h1>Add a job</h1><p>For jobs you found on LinkedIn or anywhere else.</p><form id="add"><label>Job title<input name="title" required></label><label>Company<input name="company" required></label><label>Location<input name="location"></label><label>Link<input name="url" type="url" placeholder="https://"></label><button class="go">Add the job</button></form>`;
-const detailsView=()=>{const d=store.data.mine?.details||{};return`<h1>My details</h1><p>Shown next to each job, ready to copy into application forms. They are saved in your private repository.</p><form id="details">${FIELDS.map(([k,l,t])=>`<label>${l}<input name="${k}" type="${t}" value="${esc(d[k])}"></label>`).join('')}<button class="go">Save my details</button></form>`};
-function moreView(){
-  const s=store.data.state||{},i=store.info();
-  return`<h1>More</h1>${warning()}<h2>Search</h2><p>${esc(searched())} It runs by itself every morning.</p><button data-act="search">Search now</button>${s.problems?.length?`<p class="small soft">Not fully searched last time: ${esc(s.problems.join(', '))}. The next search tries them again.</p>`:''}
-<h2>My details</h2><p>Email, phone, notice period, salary and languages.</p><a class="btn" href="#details">Edit my details</a>
-<h2>How to use it</h2><ol><li><b>Morning:</b> open Today. For each new job, tap Interested or Not for me.</li><li><b>Evening:</b> open a job under Apply, tap “Open the posting to apply” and send your application.</li><li>Then tap <b>Applied</b> on the job. After ${FOLLOW} days without a change it appears under Follow up.</li></ol>
-<p><b>Yes</b> is a good match. <b>Maybe</b> is a partial match. <b>Check</b> means a possible blocker, such as visa or clearance.</p>
-<h2>This device</h2><p>Connected to ${esc(i.repo)}.${i.expires?' The key works until '+esc(i.expires)+'.':''}</p><div class="row"><button data-act="setup">Copy setup code</button><button data-act="lock">Lock now</button><button data-go="#connect">Enter a new key</button><button data-act="forget">Disconnect this device</button></div>
-<p class="small soft">To add your iPhone or another PC, copy the setup code, send it to yourself and paste it in the app there. It opens only with your passcode.</p>`;
+const noMatch=j=>j.mine.snap?.text?'The match appears after the next search.':'The match is worked out from the text of the posting. Paste it on the page of this job.';
+function whySheet(j){return`<div class="title">${plate(j).replace('<button','<span').replace('</button>','</span>').replace(/ data-why="[^"]*"/,'')}<h2 id="sheet-title" tabindex="-1" autofocus>${D.MATCH[j.verdict]||'No match yet'}</h2></div><p>${j.verdict?esc(T.MATCHES.find(x=>x[0]===j.verdict)?.[3]):noMatch(j)}</p>${meters(j)}${skills(j)}<h3>What the posting tells you</h3>${meaning(j)}<div class="row gap"><a class="btn go" href="#job/${encodeURIComponent(j.id)}">Open the job</a><button data-act="close">Close</button></div>`}
+const addView=()=>`<h1>Add a job</h1><p>For jobs you found on LinkedIn or anywhere else.</p><form id="add"><label>Job title<input name="title" required></label><label>Company<input name="company" required></label><label>Location<span class="hint">City and country</span><input name="location"></label><label>Link<input name="url" type="url" placeholder="https://"></label><label>Text of the posting<span class="hint">Paste it to get a match, the visa signs and a better letter. It takes a few minutes.</span><textarea name="text" rows="6"></textarea></label><button class="go">Add the job</button></form>`;
+
+/* ---------- Progress ---------- */
+function progressView(){
+  const s=settings(),l=D.lists(jobs,s.follow),p=D.progress(jobs),m=D.market(jobs),top=Math.max(s.goal,...p.weeks.map(w=>w.n),1),pc=n=>p.sent?Math.round(100*n/p.sent)+'%':'',Y=n=>100-n/top*78,col=(x,n)=>{const y=Y(n),r=Math.min(4,100-y);return`M${x} 100V${y+r}q0 ${-r} ${r} ${-r}h${22-2*r}q${r} 0 ${r} ${r}V100z`};
+  const bars=(list,all)=>list.slice(0,8).map(([k,n])=>`<div class="meter"><b>${esc(k)}</b><span>${Math.round(100*n/all)}%</span>${track(n/all)}</div>`).join('');
+  return`<h1>Progress</h1>${warning()}<div class="meter gap"><b>Applications this week</b><span>${p.week} of ${s.goal}</span>${track(p.week/s.goal,p.week>=s.goal?'good':'')}</div>
+<h2>What to do next</h2><ul>${D.advice(p,l,s.goal).map(([t,h,n])=>`<li>${esc(t)}${h?` <a href="${h}">${esc(n)}</a>`:''}</li>`).join('')}</ul>
+<h2>Your road so far</h2><ul class="road"><li><b>${p.sent}</b>sent</li><li><b>${p.talks}</b>${p.talks===1?'interview':'interviews'}${p.talks?` <span class="soft small">${pc(p.talks)}</span>`:''}</li><li><b>${p.offers}</b>${p.offers===1?'offer':'offers'}</li></ul><p class="small soft">${p.waiting} waiting for an answer, ${p.rejected} rejected.</p>
+<h3>Applications per week</h3><svg class="weeks" viewBox="0 0 372 124" role="img" aria-label="${p.weeks.map(w=>w.from+': '+w.n).join(', ')}">${p.weeks.map((w,i)=>`<g><title>Week of ${new Date(w.from).toLocaleDateString('en-GB',{day:'numeric',month:'long'})}: ${plural(w.n,'application')}</title><rect class="hit" x="${i*42}" y="0" width="42" height="124"/>${w.n?`<path d="${col(i*42+10,w.n)}"/><text class="n" x="${i*42+21}" y="${Y(w.n)-5}">${w.n}</text>`:''}<text x="${i*42+21}" y="118">${i%2?new Date(w.from).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):''}</text></g>`).join('')}<line class="base" x1="0" x2="336" y1="100" y2="100"/><line x1="0" x2="336" y1="${Y(s.goal)}" y2="${Y(s.goal)}"/><text class="end" x="340" y="${Y(s.goal)+4}">Goal ${s.goal}</text></svg><p class="small"><a href="#settings">Change your goal</a></p>
+${p.where.length?`<h3>By country</h3><table><tr><th>Country</th><th class="n">Sent</th><th class="n">Interviews</th></tr>${p.where.map(([c,w])=>`<tr><td>${esc(c)}</td><td class="n">${w.sent}</td><td class="n">${w.talks}</td></tr>`).join('')}</table>`:''}
+${m.n?`<h2>What employers ask for</h2><p>From the ${m.n} open jobs in your list.</p><h3>Skills you have</h3><p class="small soft">Name the top ones early in your CV and letters.</p>${bars(m.have,m.n)}<h3>Skills you do not have</h3><p class="small soft">Learning one of the first two helps with the most jobs.</p>${bars(m.miss,m.n)}
+<h2>Where the strong matches are</h2><table><tr><th>Country</th><th class="n">Strong</th><th class="n">With visa help</th></tr>${m.where.slice(0,15).map(([c,w])=>`<tr><td><a href="#jobs" data-land="${esc(c)}">${esc(country(c))}</a></td><td class="n">${w.n}</td><td class="n">${w.visa||''}</td></tr>`).join('')}</table>`:''}`;
 }
+
+/* ---------- More ---------- */
+const MENU=[['#settings','Settings','Countries, job titles, skills, age limit, weekly goal'],['#alerts','Alerts','A message on this device when a strong match appears'],['#details','My details','Email, phone, notice period, salary, languages'],['#signs','What everything means','Match, signs, statuses, sorting'],['#practice','Interview practice','Questions by topic, and what to prepare'],['#sites','Other job sites','Ready-made searches on LinkedIn, StepStone, Bayt and more'],['#report','Search report','What the last searches found, removed and hid'],['#device','This device','Connect your iPhone, lock the app, change the key']];
+const searchButton=c=>`<button class="${c}" data-act="search"${waiting()<20&&waiting()!=null?' disabled':''}>${waiting()<20&&waiting()!=null?'Searching…':'Search now'}</button>`;
+const moreView=()=>`<h1>More</h1>${warning()}<p>${esc(searched())}</p>${searchButton('go')}<ul class="menu">${MENU.map(([h,t,d])=>`<li><a href="${h}"><b>${t}</b><span>${d}</span></a></li>`).join('')}</ul>`;
+const deviceView=()=>{const i=store.info();return`${back}<h1>This device</h1>${warning()}<p>Connected to ${esc(i.repo)}.${i.expires?' The key works until '+esc(i.expires)+'.':''}</p><h2>Add your iPhone or another PC</h2><ol><li>Tap <b>Copy setup code</b> and send it to yourself.</li><li>On the other device, open the app and tap <b>I have a setup code</b>.</li><li>Paste the code and type your passcode.</li></ol><button class="go" data-act="setup">Copy setup code</button><p class="small soft">The code opens only with your passcode.</p>
+<h2>Lock and key</h2><div class="row"><button data-act="lock">Lock now</button><button data-go="#connect">Enter a new key</button><button data-act="forget">Disconnect this device</button></div>`};
+const detailsView=()=>{const d=details();return`${back}<h1>My details</h1><p>Shown next to each job, ready to copy into application forms. The languages also change the match. They are saved in your private repository.</p><form id="details">${FIELDS.map(([k,l,t,hint])=>`<label>${l}${hint?`<span class="hint">${hint}</span>`:''}${t==='level'?`<select name="${k}">${opts([...LEVELS,...(d[k]&&!LEVELS.includes(d[k])?[d[k]]:[])].map(x=>[x,x||'Not filled in']),d[k]||'')}</select>`:`<input name="${k}" type="${t}" value="${esc(d[k])}">`}</label>`).join('')}<button class="go">Save my details</button></form>`};
+function settingsView(){
+  const s=settings(),off=new Set(s.off||[]),know=new Set(s.know||[]),more=[...Object.keys(profile().gap_checks||{}),...Object.keys(profile().far_checks||{})].sort((a,b)=>a.localeCompare(b)),T_=state().targets||{},list=v=>esc(Array.isArray(v)?v.join(', '):v||'');
+  return`${back}<h1>Settings</h1><p>They count for all your devices. What to search for takes effect with the next search.</p><form id="settings">
+<h2>What to search for</h2><label>Extra job titles<span class="hint">Separate them with commas. The search already covers embedded, firmware, AUTOSAR, product and vehicle security, HSM and cryptography.</span><input name="titles" value="${list(s.titles)}" placeholder="telematics engineer, functional safety engineer"></label>
+<label>Leave out titles with these words<input name="skip" value="${list(s.skip)}" placeholder="test, railway"></label>
+<div class="two"><label>Oldest posting<select name="maxAge">${opts([[14,'2 weeks'],[30,'1 month'],[45,'6 weeks'],[60,'2 months'],[90,'3 months'],[180,'6 months']],s.maxAge)}</select></label><label>Lowest match<select name="least">${opts([40,50,55,60,65].map(x=>[x,x+'%']),s.least)}</select></label></div>
+${Object.entries(T_).map(([r,cs])=>`<fieldset><legend>${esc(r)}</legend>${cs.length>3?`<p class="row small"><button type="button" class="plain" data-all="${esc(r)}">Choose all</button><button type="button" class="plain" data-none="${esc(r)}">Choose none</button></p>`:''}<div class="two">${cs.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1])).map(([c,n])=>`<label class="tick"><input type="checkbox" name="cc" value="${esc(c)}" data-region="${esc(r)}"${off.has(c)?'':' checked'}> ${esc(n)}</label>`).join('')}</div></fieldset>`).join('')||'<p class="soft">The list of countries appears after the next search.</p>'}
+${more.length?`<details><summary>Skills you have that are not in your CV</summary><p class="small soft">Tick only what you could explain in an interview. It raises the match of jobs that ask for it. Your CV and letters stay as they are.</p><div class="two">${more.map(k=>`<label class="tick"><input type="checkbox" name="know" value="${esc(k)}"${know.has(k)?' checked':''}> ${esc(k)}</label>`).join('')}</div></details>`:''}
+<h2>Your goals</h2><div class="two"><label>Applications per week<input name="goal" type="number" min="1" max="70" value="${+s.goal}"></label><label>Follow up after<select name="follow">${opts([5,7,10,14,21].map(x=>[x,x+' days']),s.follow)}</select></label></div>
+${s.block?.length?`<h2>Hidden companies</h2>${s.block.map(b=>`<div class="copy"><span>${esc(b)}</span><button type="button" data-act="unblock" data-name="${esc(b)}">Show again</button></div>`).join('')}`:''}
+<p class="row gap"><button class="go">Save the settings</button></p></form>`;
+}
+function reportView(){
+  const s=state(),h=s.hidden,runs=(s.runs||[]).slice(-14).reverse(),sites=count('site',j=>[j.site]),t=x=>new Date(x).toLocaleString('en-GB',{weekday:'short',hour:'2-digit',minute:'2-digit'}),n=x=>x.toLocaleString('en-GB');
+  return`${back}<h1>Search report</h1>${warning()}<p>${esc(searched())}</p>${searchButton('')}
+<h2>When it searches</h2><p>Every morning it reads all postings again and removes closed and old ones. Then it looks for new ones about every 3 hours until the evening. GitHub sometimes starts a search late.</p>
+${s.problems?.length?`<div class="note">Not fully searched last time: ${esc(s.problems.join(', '))}. The next search tries again.</div>`:''}
+${runs.length?`<table><tr><th>When</th><th class="n">Read</th><th class="n">New</th><th class="n">Removed</th><th class="n">In your list</th></tr>${runs.map(r=>`<tr><td>${esc(t(r.at))}${r.full?'<br><span class="soft">full search</span>':''}</td><td class="n">${n(r.read)}</td><td class="n">${r.new}${r.strong?`<br><span class="good">${r.strong} strong</span>`:''}</td><td class="n">${r.closed+r.old}</td><td class="n">${n(r.total)}</td></tr>`).join('')}</table>`:''}
+${h?`<h2>Why jobs are hidden</h2><p>The last full search read ${n(h.read)} postings. ${n(h.fit)} had a fitting title. These were left out:</p><ul>${h.same?`<li>${n(h.same)} were the same job on another site</li>`:''}${Object.entries(T.HIDDEN).filter(([k])=>h[k]).map(([k,w])=>`<li>${n(h[k])} ${w}</li>`).join('')}</ul><p><a href="#settings">Change the limits</a></p>`:''}
+<h2>Where your jobs come from</h2><p>The search reads freehire.me, an open database that gathers hundreds of job sites and the career pages of employers. The jobs in your list were found on:</p><ul class="pick">${sites.slice(0,24).map(([k,c])=>`<li>${esc(k)} ${c}</li>`).join('')}</ul><p>Some sites are not in it, such as StepStone and Glassdoor. <a href="#sites">Search other sites</a></p>`;
+}
+const signsView=()=>`${back}<h1>What everything means</h1><h2>The match</h2><ul class="mean plates">${T.MATCHES.map(([v,n,t,d])=>`<li><span class="plate btn ${v}">${n}<small>%</small></span><div><b>${t}</b><p>${d}</p></div></li>`).join('')}</ul><p>The number compares the posting with your CV: up to 60 points for skills, 25 for experience and 15 for the job title. <b>Tap a number</b> on any job to see how it was made. Fixed rules count words, so read the posting before you decide.</p>
+<h2>The signs</h2><p class="small soft">Green helps you, grey is neutral, amber needs care, red can stop you.</p><ul class="mean">${T.SIGNS.map(([i,c,t,d])=>`<li><span class="${c}">${icon(i)}</span><div><b class="${c==='info'?'':c}">${t}</b><p>${d}</p></div></li>`).join('')}</ul>
+<h2>Your statuses</h2><ul>${T.STEPS.map(([a,b])=>`<li><b>${a}.</b> ${b}</li>`).join('')}</ul>
+<h2>Sorting</h2><ul><li><b>Best chance.</b> Strong matches first, then partial ones, then “Check first”. Inside each group, a high match, visa help and a recent posting move a job up. Contract work, and UK employers without a licence, move down.</li><li><b>Highest match.</b> Only the number counts.</li><li><b>Newest posting.</b> The day the job was first posted.</li><li><b>Newest found.</b> The day the search found it.</li></ul>
+<h2>New</h2><p>“New” marks jobs that were found since yesterday and posted within a week.</p>`;
+function practiceView(id){
+  const j=byId[id],fits=x=>j&&x[1].some(s=>j.skills.includes(s)),list=j?[...T.PRACTICE.filter(fits),...T.PRACTICE.filter(x=>!x[1].length)]:T.PRACTICE,rest=j?T.PRACTICE.filter(x=>x[1].length&&!fits(x)):[];
+  const part=x=>`<details><summary>${x[0]}</summary><ol>${x[2].map(q=>`<li>${q}</li>`).join('')}</ol></details>`;
+  return`<p><a href="${j?'#job/'+encodeURIComponent(j.id):'#more'}" data-act="back">Back</a></p><h1>Interview practice</h1>${j?`<p>For ${esc(j.title)}, ${esc(j.company)}.</p>`:''}<h2>Before the interview</h2><ol>${T.BEFORE.map(x=>`<li>${x}</li>`).join('')}</ol><h2>Questions to practise</h2><p>Answer out loud, in about two minutes each. Use only what you really did.</p>${list.map(part).join('')}${rest.length?`<h3>Not named in this posting</h3>${rest.map(part).join('')}`:''}`;
+}
+function sitesView(){
+  const v=view.site,all=[...new Set(Object.values(state().targets||{}).flat())];if(!all.includes(v.cc))all.push(v.cc);
+  return`${back}<h1>Other job sites</h1><p>These open the site with the search filled in. Some of them do not allow other apps to read their jobs, so a look once a week is worth it. When you find a good job, <a href="#add">add it here</a>.</p><label>Job title<input id="site-title" value="${esc(v.title)}"></label><label>Country<select id="site-cc">${opts(all.map(c=>[c,country(c)]).sort((a,b)=>a[1].localeCompare(b[1])),v.cc)}</select></label><div id="site-list">${siteList()}</div>`;
+}
+const siteList=()=>`<ul class="menu">${T.sites(view.site.title||'embedded security engineer',view.site.cc).map(([n,d,u])=>`<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer"><b>${n}</b><span>${d}</span></a></li>`).join('')}</ul>`;
+
+/* ---------- alerts on this device ---------- */
+const deviceId=()=>{try{let i=localStorage.getItem('jobs-app.id');if(!i)localStorage.setItem('jobs-app.id',i=crypto.randomUUID().slice(0,8));return i}catch{return'device'}};
+let alertsOn=null;
+async function alertState(){try{const r=await navigator.serviceWorker?.getRegistration(),s=await r?.pushManager?.getSubscription();alertsOn=!!s&&own().push?.[deviceId()]?.endpoint===s.endpoint}catch{alertsOn=false}}
+function alertsView(){
+  const can='serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window,home=phone()&&!navigator.standalone;
+  return`${back}<h1>Alerts</h1><p>This device gets one message when a search finds new strong matches, and one each morning with what is waiting. Never at night.</p>${home?'<div class="note">On an iPhone, alerts work only in the app on your Home Screen. Open it from there.</div>':!can?'<div class="note">This browser cannot show alerts.</div>':!state().push?'<div class="note">Alerts are ready after the next search.</div>':Notification.permission==='denied'?`<div class="note">Alerts are blocked for this app. ${phone()?'Open Settings, Notifications, Jobs, and allow them.':'Click the icon left of the address, and allow notifications.'} Then come back.</div>`:alertsOn?'<p><b class="good">Alerts are on for this device.</b></p><div class="row"><button data-act="testalert">Show a test alert</button><button data-act="alertsoff">Turn off alerts</button></div>':'<button class="go" data-act="alertson">Turn on alerts</button>'}`;
+}
+
+/* ---------- connecting ---------- */
 const STAY='<label class="tick"><input name="stay" type="checkbox"> Keep this device unlocked</label>',ERR='<p id="err" class="note" role="alert" hidden></p>';
 const pass=(name,label,auto)=>`<label>${label}<input name="${name}" type="password" autocomplete="${auto}" required></label>`;
 const choose=()=>`<p>Use at least 8 characters; a few words are best. Use the same passcode on all your devices.</p>${pass('code','Passcode','new-password')}${pass('again','Passcode again','new-password')}${STAY}`;
-const homeFirst=()=>/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'<div class="note"><b>First add the app to your Home Screen.</b> Tap Share, then Add to Home Screen. Open it from there and connect inside it.</div>':'';
+const homeFirst=()=>phone()&&!navigator.standalone?'<div class="note"><b>First add the app to your Home Screen.</b> Tap Share, then Add to Home Screen. Open it from there and connect inside it.</div>':'';
 function connectView(){
   const m=/^([\w-]+)\.github\.io$/.exec(location.hostname),repo=store.info().repo||(m?m[1]+'/job-tracker':''),owner=repo.split('/')[0];
   const link='https://github.com/settings/personal-access-tokens/new?'+new URLSearchParams({name:'Jobs app',description:'Lets the Jobs app read and save in job-tracker',expires_in:'366',contents:'write',...(owner?{target_name:owner}:{})});
@@ -124,50 +198,75 @@ function connectView(){
 <h2>${ready?'Or create a new key':'First device: create a key'}</h2><ol><li><a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Open the key page on GitHub</a>. Sign in if it asks. Most of the page is filled in for you.</li><li>Under <b>Repository access</b>, choose <b>Only select repositories</b>, then pick <b>job-tracker</b>.</li><li>Under <b>Permissions</b>, check that <b>Contents</b> says <b>Read and write</b>.</li><li>Tap <b>Generate token</b> and copy the key.</li><li>Paste it here${ready?'':' and choose a passcode'}.</li></ol>
 <form id="connect"><label>Repository<input name="repo" value="${esc(repo)}" placeholder="name/job-tracker" autocapitalize="off" autocorrect="off" spellcheck="false" required></label><label>Key<input name="key" type="password" autocomplete="off" placeholder="github_pat_…" required></label>${ready?'':choose()}${ERR}<button class="go">Connect</button></form><p class="small soft">The key opens only job-tracker, and you can cancel it on GitHub at any time.${ready?' Your passcode stays the same.':''}</p>`;
 }
-const codeView=()=>`<h1>Use a setup code</h1>${homeFirst()}<p>On the device that already works, open <b>More</b> and tap <b>Copy setup code</b>. Send it to yourself, then paste it here.</p>
+const codeView=()=>`<h1>Use a setup code</h1>${homeFirst()}<p>On the device that already works, open <b>More</b>, then <b>This device</b>, and tap <b>Copy setup code</b>. Send it to yourself, then paste it here.</p>
 <form id="code"><label>Setup code<input name="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="JOBS1.…" required></label>${pass('code','Passcode from the other device','current-password')}${STAY}${ERR}<div class="row"><button class="go">Connect</button><a class="btn" href="#connect">Back</a></div></form>`;
 const lockedView=()=>`<h1>Jobs</h1><form id="unlock">${pass('code','Passcode','current-password')}${STAY}${ERR}<div class="row"><button class="go">Open</button><button type="button" data-act="forget">I forgot my passcode</button></div></form>`;
 const upgradeView=()=>`<h1>Choose a passcode</h1><p>This device is already connected. The app now locks your key and jobs with a passcode.</p><form id="upgrade">${choose()}${ERR}<div class="row"><button class="go">Save the passcode</button><button type="button" data-act="forget">Disconnect this device</button></div></form>`;
-let ready=false,where='',gate='new';
+
+/* ---------- drawing ---------- */
+const VIEWS={today:todayView,jobs:jobsView,job:jobView,progress:progressView,more:moreView,settings:settingsView,alerts:alertsView,details:detailsView,signs:signsView,practice:practiceView,sites:sitesView,report:reportView,device:deviceView,add:addView},TAB={job:'jobs',add:'jobs',today:'today',jobs:'jobs',progress:'progress'};
+let ready=false,where='',gate='new';const pos={};
 function draw(keep){
   const h=location.hash.slice(1)||'today',[v,arg]=[h.split('/')[0],h.slice(h.indexOf('/')+1)];
-  nav.hidden=!ready;
-  if(!ready||v==='connect'||v==='code'){main.innerHTML=!ready&&gate==='locked'?lockedView():!ready&&gate==='old'?upgradeView():v==='code'?codeView():connectView();scrollTo(0,0);where='connect';return}
-  build();const y=scrollY;
+  nav.hidden=!ready;if(!keep&&dialog.open)dialog.close();
+  if(!ready||v==='connect'||v==='code'){main.className='';main.innerHTML=!ready&&gate==='locked'?lockedView():!ready&&gate==='old'?upgradeView():v==='code'?codeView():connectView();scrollTo(0,0);where='connect';return}
+  const b=D.build(store.data.state,store.data.mine);jobs=b.jobs;byId=b.byId;
+  const same=keep&&where===h,y=scrollY;if(!same)pos[where]=y;
   let id=arg;try{id=decodeURIComponent(arg)}catch{}
-  main.innerHTML=v==='jobs'?jobsView():v==='job'?jobView(id):v==='more'?moreView():v==='details'?detailsView():v==='add'?addView():todayView();
-  nav.querySelectorAll('a').forEach(a=>a.hash==='#'+({job:'jobs',add:'jobs',details:'more'}[v]||(['jobs','more'].includes(v)?v:'today'))?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
-  scrollTo(0,keep&&where===h?y:0);where=h;
+  const opened=same?[...main.querySelectorAll('details')].map(d=>d.open):[];
+  const name=VIEWS[v]?v:'today';main.className=name==='jobs'||name==='job'?'wide':'';main.innerHTML=VIEWS[name](id);
+  if(opened.length)main.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);
+  nav.querySelectorAll('a').forEach(a=>a.hash==='#'+(TAB[name]||'more')?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  scrollTo(0,same?y:where.startsWith('job/')&&(name==='jobs'||name==='today')?pos[h]||0:0);where=h;
+  const l=D.lists(jobs,settings().follow),n=l.talk.length+l.chase.length+l.apply.length;try{(n?navigator.setAppBadge?.(n):navigator.clearAppBadge?.())?.catch?.(()=>{})}catch{}
+  if(name==='alerts'&&alertsOn===null)alertState().then(()=>{if(where==='alerts')draw(true)});
 }
 // Do not redraw under someone's fingers
-const typing=()=>dirty||['connect','details','add'].includes(where)||main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+const typing=()=>dirty||dialog.open||main.querySelector('#rate textarea')?.value||['connect','details','add','settings','sites'].includes(where)||main.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+const show=()=>{limit=30;$('#results').innerHTML=results();remember()};
 
 /* ---------- actions ---------- */
-let cvFile=null;
 const acts={
-  search:async()=>{await store.searchNow();toast('Search started. New jobs appear here in about 5 to 15 minutes.')},
+  search:async()=>{await store.searchNow();toast('Search started. New jobs appear here in a few minutes.')},
   longer:()=>{limit+=60;$('#results').innerHTML=results()},
-  back:null,
-  askvisa:()=>{const l=store.data.profile?.location;return copy('Hello, I am interested in this role.'+(l?' I live in '+l+' and':' I')+' would need visa sponsorship. Is that possible for this position?','Visa question copied')},
+  panel:b=>{panel=!panel;$('#panel').hidden=!panel;b.setAttribute('aria-expanded',panel)},
+  clear:()=>{view.f={...D.NOFILTER};remember();draw(true)},
+  back:null,close:null,
   letter:()=>{const t=$('#letter').value;return copy(t,/\[[^\]]+\]/.test(t)?'Copied. Replace the part in [brackets] before you send it.':'Letter copied')},
-  async cv(b){
+  async cv(){
     cvFile||=await store.cvFile();
-    if(/iPhone|iPad/.test(navigator.userAgent)&&navigator.canShare?.({files:[cvFile]})){try{await navigator.share({files:[cvFile]})}catch(e){if(e.name==='NotAllowedError')toast('Your CV is ready. Tap “Get my CV” again.')}return}
+    if(phone()&&navigator.canShare?.({files:[cvFile]})){try{await navigator.share({files:[cvFile]})}catch(e){if(e.name==='NotAllowedError')toast('Your CV is ready. Tap “Get my CV” again.')}return}
     const a=document.createElement('a');a.href=URL.createObjectURL(cvFile);a.download=cvFile.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);toast('CV downloaded');
   },
-  chased:async b=>{const j=byId[b.dataset.id];await edit(j,'Followed up',m=>{m.stage='Applied';m.at=new Date().toISOString()});toast('Saved. It comes back in '+FOLLOW+' days.')},
+  chased:async b=>{await edit(byId[b.dataset.id],'Followed up',m=>{m.stage='Applied';m.at=new Date().toISOString()});toast('Saved. It comes back in '+settings().follow+' days.')},
+  block:async b=>{const c=byId[b.dataset.id].company,out=l=>(l||[]).filter(x=>x.toLowerCase()!==c.toLowerCase());await change('Hide a company',s=>{s.block=[...out(s.block),c]});location.hash='#jobs';toast('Hidden: '+c,'Undo',()=>change('Show a company again',s=>{s.block=out(s.block)}))},
+  unblock:async b=>{await change('Show a company again',s=>{s.block=(s.block||[]).filter(x=>x!==b.dataset.name)});b.closest('.copy').remove();toast('Shown again: '+b.dataset.name)},
+  async alertson(){
+    if(await Notification.requestPermission()!=='granted'){draw(true);return}
+    const r=await navigator.serviceWorker.ready,k=state().push,key=Uint8Array.from(atob(k.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),s=(await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})).toJSON();
+    await store.change('Turn on alerts',d=>{(d.push||={})[deviceId()]={endpoint:s.endpoint,p256dh:s.keys.p256dh,auth:s.keys.auth,name:phone()?'iPhone':'PC',at:new Date().toISOString()}});alertsOn=true;draw(true);toast('Alerts are on. The next one comes after a search.');
+  },
+  async alertsoff(){const r=await navigator.serviceWorker.getRegistration();await(await r?.pushManager.getSubscription())?.unsubscribe();await store.change('Turn off alerts',d=>{delete d.push?.[deviceId()]});alertsOn=false;draw(true);toast('Alerts are off')},
+  testalert:async()=>{const r=await navigator.serviceWorker.ready;await r.showNotification('Jobs',{body:'This is how an alert looks.',icon:'icon.png',tag:'jobs'})},
   setup:()=>copy(store.code(),'Setup code copied. Send it to yourself, then paste it in the app on the other device.'),
   lock:async()=>{await flush();await store.lock()},
   forget:async()=>{if(confirm(gate==='locked'&&!ready?'Nobody can reset the passcode, but your jobs are safe on GitHub. Disconnect this device, then connect it again with a setup code or a new key?':'Disconnect this device? Your jobs stay safe on GitHub.'))await store.forget()}
 };
+const glide=id=>document.getElementById(id)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});
 document.addEventListener('click',e=>{
+  if(e.target===dialog)return dialog.close();
   const b=e.target.closest('button,a');if(!b)return;const d=b.dataset;
-  if(d.to){e.preventDefault();document.getElementById(d.to)?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+  if(d.to){e.preventDefault();glide(d.to)}
+  else if(d.why){$('#sheet-body').innerHTML=whySheet(byId[d.why]);dialog.showModal();dialog.scrollTop=0}
+  else if(d.quick){view.f[d.quick]=!view.f[d.quick];b.setAttribute('aria-pressed',view.f[d.quick]);show()}
+  else if(d.land){view.f={...D.NOFILTER,strong:true,where:d.land};remember()}
+  else if(d.all||d.none)document.querySelectorAll(`[data-region="${d.all||d.none}"]`).forEach(x=>x.checked=!!d.all);
   else if(d.go)location.hash=d.go;
   else if(d.more){shown[d.more]=(shown[d.more]||5)+15;draw(true)}
-  else if('copy' in d)run(()=>copy(d.copy));
-  else if('stage' in d)run(async()=>{await flush();await stage(byId[d.id],d.stage)},b);
+  else if('copy'in d)run(()=>copy(d.copy));
+  else if('stage'in d)run(async()=>{await flush();await stage(byId[d.id],d.stage)},b);
   else if(d.act==='back'){if(history.length>1){e.preventDefault();history.back()}}
+  else if(d.act==='close')dialog.close();
   else if(d.act)run(()=>acts[d.act](b),b.tagName==='BUTTON'?b:null);
 });
 // Letters and notes save when you pause or leave the box
@@ -179,13 +278,14 @@ async function flush(){
 document.addEventListener('input',e=>{
   const t=e.target,d=t.dataset;
   if(d.save){if(dirty&&(dirty.id!==d.id||dirty.field!==d.save))run(flush);dirty={id:d.id,field:d.save,value:t.value};clearTimeout(wait);wait=setTimeout(()=>run(flush),2500)}
-  if(t.id==='q'){filter.q=t.value;limit=40;$('#results').innerHTML=results()}
+  if(t.id==='q'){view.f.q=t.value;show()}
+  if(t.id==='site-title'||t.id==='site-cc'){view.site={title:$('#site-title').value,cc:$('#site-cc').value};remember();$('#site-list').innerHTML=siteList()}
 });
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.f){filter[t.dataset.f]=t.value;limit=40;$('#results').innerHTML=results()}else if(t.dataset.save)run(flush)});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)run(flush)});
+document.addEventListener('change',e=>{const t=e.target,d=t.dataset;if(d.f){view.f[d.f]=t.value;show();const n=D.active(view.f).filter(k=>!D.QUICK.some(q=>q[0]===k)).length;$('#more-filters').textContent='Filters'+(n?' ('+n+')':'')}else if('sort'in d){view.sort=t.value;show()}else if(d.save)run(flush)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)run(flush);else if(ready&&!typing())draw(true)});
 addEventListener('beforeunload',e=>{if(dirty)e.preventDefault()});
 document.addEventListener('submit',e=>{
-  e.preventDefault();const f=e.target,b=f.querySelector('button'),v=Object.fromEntries([...new FormData(f)].map(([k,x])=>[k,x.trim()]));
+  e.preventDefault();const f=e.target,b=f.querySelector('button.go'),v=Object.fromEntries([...new FormData(f)].map(([k,x])=>[k,x.trim()]));
   run(async()=>{
     if(['connect','code','unlock','upgrade'].includes(f.id)){
       const err=$('#err'),name=b.textContent,stay=!!v.stay,raw=n=>f.elements[n]?.value||'';err.hidden=true;b.textContent='One moment…';
@@ -199,15 +299,24 @@ document.addEventListener('submit',e=>{
       ready=true;problem=null;cvFile=null;where='';if(location.hash&&location.hash!==at)location.hash=at;else draw();
       if(f.id==='unlock')store.pull().catch(()=>{});else toast('Connected');
     }else if(f.id==='details'){await store.change('Update my details',d=>{d.details={...d.details,...v}});where='';location.hash='#more';toast('Details saved')}
-    else if(f.id==='add'){
+    else if(f.id==='settings'){
+      const words=x=>(x||'').split(',').map(s=>s.trim()).filter(Boolean),boxes=[...f.querySelectorAll('[name=cc]')],off=boxes.filter(x=>!x.checked).map(x=>x.value);
+      if(boxes.length&&off.length===boxes.length){toast('Choose at least one country.');return}
+      await change('Change the settings',s=>Object.assign(s,{titles:words(v.titles),skip:words(v.skip),maxAge:+v.maxAge,least:+v.least,goal:Math.min(70,Math.max(1,+v.goal||D.DEFAULTS.goal)),follow:+v.follow},boxes.length?{off}:{},f.elements.know?{know:[...f.querySelectorAll('[name=know]:checked')].map(x=>x.value)}:{}));
+      where='';location.hash='#more';toast('Settings saved','Search now',acts.search);
+    }else if(f.id==='rate'){
+      if(!v.text){toast('Paste the text of the posting first.');return}
+      f.reset();await edit(byId[f.dataset.id],'',m=>{m.snap.text=v.text.slice(0,20000)});await store.searchNow();toast('Searching. The match appears in a few minutes.');
+    }else if(f.id==='add'){
       if(v.url&&!safe(v.url)){toast('The link must start with https://');return}
-      const id='my:'+crypto.randomUUID(),j={id,...v,region:'',verdict:'',score:0,skills:[],reasons:[]};
-      await edit(j,'Added by you',m=>{m.stage='Interested';m.at=new Date().toISOString()});where='';location.hash='#job/'+encodeURIComponent(id);
+      const id='my:'+crypto.randomUUID(),text=(v.text||'').slice(0,20000);delete v.text;
+      const j={id,key:id,mine:{},...v,region:'',verdict:'',score:0,skills:[],reasons:[]};
+      await edit(j,'Added by you',m=>{m.stage='Interested';m.at=new Date().toISOString();if(text)m.snap.text=text});where='';location.hash='#job/'+encodeURIComponent(id);
+      if(text)await store.searchNow().then(()=>toast('Added. The match appears in a few minutes.'),()=>{});
     }
   },b);
 });
 addEventListener('hashchange',()=>{run(flush);draw()});
-store.on(({error})=>{problem=error||null;if(error?.code!=='offline'&&error)console.warn(error.message);if(ready&&!typing())draw(true)});
+store.on(({error,changed})=>{const was=problem?.message;problem=error||null;if(error?.code!=='offline'&&error)console.warn(error.message);if(ready&&!typing()&&(changed||was!==problem?.message))draw(true)});
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 run(async()=>{gate=await store.status();ready=gate==='open';draw();if(ready)store.pull().catch(()=>{})});
-}
