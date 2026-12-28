@@ -5,13 +5,34 @@ export const DEFAULTS={maxAge:60,least:50,goal:10,follow:10,auto:true},STALE=3; 
 // GitHub often starts its planned searches hours late, so the app starts one when it is open and the last is old.
 // The last request counts too: a search that fails is not asked for again and again.
 export const due=(state,ask,settings,now=Date.now())=>{const at=Date.parse(state?.at);return settings?.auto!==false&&at>0&&now-Math.max(at,Date.parse(ask?.at)||0)>STALE*36e5};
-export const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+export const plural=(n,w,s='s')=>n+' '+w+(n===1?'':s);
 export const localDay=(t=Date.now())=>new Date(t).toLocaleDateString('sv');
-export const daysSince=(d,now=Date.now())=>d?Math.max(0,Math.round((Date.parse(localDay(now))-Date.parse(d.slice(0,10)))/DAY)):null;
+// Asked thousands of times for one screen, so the day is worked out once a minute
+let minute,today;const dayStart=now=>{const m=Math.floor(now/6e4);if(m!==minute){minute=m;today=Date.parse(localDay(now))}return today};
+export const daysSince=(d,now=Date.now())=>d?Math.max(0,Math.round((dayStart(now)-Date.parse(d.slice(0,10)))/DAY)):null;
 export const days=n=>n===0?'today':n===1?'yesterday':n<14?n+' days ago':n<60?Math.round(n/7)+' weeks ago':Math.round(n/30)+' months ago';
 let names;try{names=new Intl.DisplayNames(['en'],{type:'region'})}catch{}
 export const country=c=>{try{return names?.of(c.toUpperCase())||c.toUpperCase()}catch{return c.toUpperCase()}};
 const firm=c=>(c||'').trim().toLowerCase();
+
+/* ---------- places and dates in few words ---------- */
+// Job sites write the same place in many ways ("Köln, DE", "Gdańsk, Pomeranian Voivodeship, PL"), so cards show town and country.
+const LANDS=new Set(['uk','u.k.','great britain','uae','deutschland','sverige','polska','italia','españa','österreich','schweiz','danmark','norge','suomi','czech republic','the netherlands','holland']);
+export function place(j){
+  const cc=[...new Set(j.cc)].filter(c=>c.length===2),raw=(j.location||'').trim();
+  if(cc.length!==1)return raw&&!(cc.length>3&&raw.includes(';'))?raw:(cc.length>3?cc.length+' countries':cc.map(country).join(', '));
+  const land=country(cc[0]),parts=raw.split(/[,;|(]|\s+[-–]\s*|\s*[-–]\s+/).map(x=>x.replace(/\)/g,'').trim()).filter(x=>x&&x.toLowerCase()!==cc[0]&&x.toLowerCase()!==land.toLowerCase()&&!LANDS.has(x.toLowerCase()));
+  // a part with numbers is a street or a post code, so another part is the better name
+  let town=(parts.find(x=>!/\d/.test(x))||(parts[0]||'').replace(/\S*\d\S*/g,'')).replace(/\s+(HQ|Headquarters)$/i,'').trim();
+  if(town.length>3&&town===town.toUpperCase())town=town.toLowerCase().replace(/(^|[\s-])\p{L}/gu,x=>x.toUpperCase());
+  return town?town+', '+land:land;
+}
+// An interview or answer date, in the time of this device
+export function when(at,now=Date.now()){
+  const t=Date.parse(at||'');if(!at||isNaN(t))return null;
+  const d=new Date(t),n=Math.round((Date.parse(localDay(t))-Date.parse(localDay(now)))/DAY);
+  return{n,past:t<now,text:(n===0?'Today':n===1?'Tomorrow':n===-1?'Yesterday':d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'}))+', '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})};
+}
 
 /* ---------- jobs: search results plus your statuses ---------- */
 export function build(state,mine){
@@ -78,12 +99,12 @@ export function why(j){
 const GROUP={Yes:0,Maybe:1,Check:2,'':1};
 export const chance=(j,now)=>{const v=visaSign(j),age=daysSince(j.posted,now)??30;return j.score+({good:8,info:0,warn:-6,bad:-15}[v.tone])-Math.min(20,Math.max(0,age-3)*.6)-(j.contract?8:0)-(j.thin?4:0)};
 export const SORTS={
-  chance:['Best chance',(a,b,n)=>GROUP[a.verdict]-GROUP[b.verdict]||chance(b,n)-chance(a,n)],
+  chance:['Best chance',(a,b,c)=>GROUP[a.verdict]-GROUP[b.verdict]||c.get(b)-c.get(a)],
   match:['Highest match',(a,b)=>b.score-a.score||(b.posted||'').localeCompare(a.posted||'')],
   opened:['Newest posting',(a,b)=>(b.posted||'').localeCompare(a.posted||'')||b.score-a.score],
   found:['Newest found',(a,b)=>(b.first||'').localeCompare(a.first||'')||(b.posted||'').localeCompare(a.posted||'')||b.score-a.score]
 };
-export const sorted=(list,how,now)=>{const f=(SORTS[how]||SORTS.chance)[1];return list.slice().sort((a,b)=>f(a,b,now)||(a.id<b.id?-1:1))};
+export const sorted=(list,how,now)=>{const s=SORTS[how]||SORTS.chance,c=s===SORTS.chance&&new Map(list.map(j=>[j,chance(j,now)]));return list.slice().sort((a,b)=>s[1](a,b,c)||(a.id<b.id?-1:1))};
 export const NOFILTER={q:'',match:'',where:'',kind:'',stage:'open',age:'',site:'',least:'',strong:false,fresh:false,week:false,visa:false,english:false,remote:false};
 export const QUICK=[['strong','Strong match'],['fresh','New'],['week','Posted this week'],['visa','Visa help'],['english','English is enough'],['remote','Remote']];
 export function matches(j,f,now){
@@ -99,11 +120,26 @@ export function matches(j,f,now){
 }
 export const active=f=>Object.keys(NOFILTER).filter(k=>k!=='q'&&f[k]!==NOFILTER[k]);
 
-/* ---------- today, and how the search is going ---------- */
+/* ---------- today, your board, and how the search is going ---------- */
+// The next date first, then jobs without a date, then dates that have passed
+const soonest=now=>(a,b)=>{const k=j=>{const w=when(j.mine.when,now);return!w?1:w.past?2:0};return k(a)-k(b)||(a.mine.when||'').localeCompare(b.mine.when||'')||(a.at||'').localeCompare(b.at||'')};
+export function board(jobs,now=Date.now()){
+  const of=s=>jobs.filter(j=>j.stage===s),by=(a,b)=>(a.at||'').localeCompare(b.at||'');
+  return{Interested:sorted(of('Interested'),'chance',now).sort((a,b)=>b.open-a.open),Applied:of('Applied').sort(by),Interview:of('Interview').sort(soonest(now)),Offer:of('Offer').sort(soonest(now))};
+}
+// What to do next with a job on the board: [words, tone]
+export function next(j,follow,now=Date.now()){
+  const w=when(j.mine.when,now);
+  if(j.stage==='Interested')return j.open?['Apply next','info']:['The posting has closed','warn'];
+  if(j.stage==='Applied'){const left=Math.ceil(follow-(now-Date.parse(j.at))/DAY),sent='Sent '+days(daysSince(appliedOn(j),now))+'. ';return!j.at?['Applied','info']:left<=0?[sent+'Follow up now','warn']:[sent+'Follow up in '+plural(left,'day'),'info']}
+  if(j.stage==='Interview')return!w?['Add the date','warn']:w.past?[w.text+'. Write down how it went','warn']:[w.text,'good'];
+  if(j.stage==='Offer')return!w?['Add the date to answer by','warn']:['Answer by '+w.text.replace(/^T/,'t').replace(/^Y/,'y'),w.past||w.n<3?'warn':'good'];
+  return['','info'];
+}
 export function lists(jobs,follow,now=Date.now()){
   const by=(a,b)=>(a.at||'').localeCompare(b.at||''),strong=sorted(jobs.filter(j=>!j.stage&&j.open&&j.verdict==='Yes'),'chance',now);
-  return{talk:jobs.filter(j=>j.stage==='Interview'||j.stage==='Offer').sort(by),chase:jobs.filter(j=>j.stage==='Applied'&&j.at&&now-Date.parse(j.at)>=follow*DAY).sort(by),
-    apply:sorted(jobs.filter(j=>j.stage==='Interested'),'chance',now),fresh:strong.filter(j=>isNew(j,now)),look:strong.filter(j=>!isNew(j,now))};
+  return{talk:jobs.filter(j=>j.stage==='Interview'||j.stage==='Offer').sort(soonest(now)),chase:jobs.filter(j=>j.stage==='Applied'&&j.at&&now-Date.parse(j.at)>=follow*DAY).sort(by),
+    apply:board(jobs,now).Interested,fresh:strong.filter(j=>isNew(j,now)),look:strong.filter(j=>!isNew(j,now))};
 }
 const reached=j=>{const seen=new Set([j.stage,...(j.mine.log||[]).map(x=>x.what)]),top=Math.max(...LANE.map((s,i)=>seen.has(s)?i:-1));return j.stage==='Rejected'?Math.max(top,1):top};
 export const appliedOn=j=>(j.mine.log||[]).find(x=>x.what==='Applied')?.at||(reached(j)>=1?j.at:'')||'';

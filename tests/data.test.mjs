@@ -72,6 +72,21 @@ test('messages and letter use only confirmed facts',()=>{
   const p={name:'N',location:'Here',current_employer:'acme',current_title:'Engineer',career_start:'2022-12',needs_visa_sponsorship:true,skills:[{name:'QNX',weight:9,confirmed:true,sentence:'wrote QNX policies'},{name:'Rust',weight:9,confirmed:false,sentence:'wrote Rust'}]},j=make({a:rec({skills:['QNX','Rust']})}).jobs[0],m=T.messages(j,p,4),l=T.letter(j,p,{phone:'1'});
   assert.equal(m.length,5);assert.ok(!JSON.stringify(m).includes('Rust')&&!l.includes('Rust')&&l.includes('Wrote QNX policies'));assert.match(m[1][2],/relocating to Sweden/);assert.equal(T.messages(make({a:rec({region:'Egypt',cc:['eg']})}).jobs[0],p,4).length,4);assert.ok(!/undefined|null|NaN/.test(JSON.stringify(m)+l));
 });
+test('places are short: town and country',()=>{
+  const p=(location,...cc)=>D.place({location,cc});
+  for(const[a,c,b]of[['Gdańsk, Pomeranian Voivodeship, PL','pl','Gdańsk, Poland'],['Köln, DE','de','Köln, Germany'],['León','es','León, Spain'],['United Kingdom - Cambridge','gb','Cambridge, United Kingdom'],['Le Plessis-Robinson, France','fr','Le Plessis-Robinson, France'],['Low Moor BD12 7HW','gb','Low Moor, United Kingdom'],['AB12: Example Street No. 5, Porto, 1234-567, Portugal','pt','Porto, Portugal'],['SON EN BREUGEL, Netherlands','nl','Son En Breugel, Netherlands'],['Hannover, NIEDERSACHSEN, DEUTSCHLAND','de','Hannover, Germany'],['Egypt','eg','Egypt'],['','se','Sweden'],['PL','pl','Poland'],['London HQ','gb','London, United Kingdom'],['2801 Gouda','nl','Gouda, Netherlands'],['Sharjah - UAE','ae','Sharjah, United Arab Emirates']])assert.equal(p(a,c),b);
+  assert.equal(p('','ad','ae','al','at'),'4 countries');assert.equal(p('','de','fr'),'Germany, France');assert.equal(p('London','ch','gb'),'London');assert.equal(p('Australia; Ireland; Spain; Italy','au','ie','es','it'),'4 countries');assert.equal(p('Added by hand'),'Added by hand');assert.equal(p(undefined),'');
+});
+test('dates read like a person says them',()=>{
+  const w=x=>D.when(x,NOW);assert.deepEqual([w('2026-12-28T14:30').text,w('2026-12-29T09:00').text,w('2026-12-27T09:00').text,w('2027-01-04T09:00').text],['Today, 14:30','Tomorrow, 09:00','Yesterday, 09:00','Mon 4 Jan, 09:00']);
+  assert.deepEqual([w('2026-12-28T09:00').past,w('2026-12-28T11:00').past,w(''),w(undefined),w('?')],[true,false,null,null,null]);
+});
+test('the board puts the next thing first and says what to do',()=>{
+  const s=(stage,n,o={})=>({stage,at:at(n),snap:rec(),log:[{what:'Applied',at:at(o.sent??n)}],...o}),{jobs}=make({i:rec()},{i:{stage:'Interested',at:at(1)},gone:s('Interested',2),a:s('Applied',3),b:s('Applied',12),c:s('Applied',1,{sent:12}),p:s('Interview',5,{when:'2026-12-26T09:00'}),q:s('Interview',1),r:s('Interview',1,{when:'2027-01-05T09:00'}),t:s('Interview',9,{when:'2026-12-29T09:00'}),o:s('Offer',1,{when:'2026-12-30T18:00'}),n:s('Not interested',1)}),b=D.board(jobs,NOW),say=id=>D.next(jobs.find(j=>j.id===id),10,NOW);
+  assert.deepEqual(Object.values(b).map(l=>l.map(j=>j.id).join()),['i,gone','b,a,c','t,r,q,p','o']);assert.equal(D.lists(jobs,10,NOW).talk.map(j=>j.id).join(),'t,o,r,q,p');
+  assert.deepEqual(['i','gone','a','b','c','t','q','p','o'].map(say),[['Apply next','info'],['The posting has closed','warn'],['Sent 3 days ago. Follow up in 7 days','info'],['Sent 12 days ago. Follow up now','warn'],['Sent 12 days ago. Follow up in 9 days','info'],['Tomorrow, 09:00','good'],['Add the date','warn'],['Sat 26 Dec, 09:00. Write down how it went','warn'],['Answer by Wed 30 Dec, 18:00','warn']]);
+  assert.equal(D.lists(jobs,10,NOW).chase.map(j=>j.id).join(),'b');
+});
 test('links to other sites are complete',()=>{
   for(const c of['de','gb','ae','eg','no','is','mc'])for(const[n,d,u]of T.sites('embedded & security',c)){const x=new URL(u);assert.equal(x.protocol,'https:');assert.ok(!/undefined/.test(u+n+d));assert.ok(!u.includes('& '))}
   assert.equal(T.sites('x','de').length,4);assert.ok(T.permit('de')[1].endsWith('germany_en'));assert.equal(T.permit('eg'),null);

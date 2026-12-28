@@ -7,6 +7,7 @@ export const MATCHES=[
   ['Maybe',58,'Partial match','Something is missing: fewer of your skills, a language you do not speak, a more senior title, or only a short text. Read it, then decide.'],
   ['Check',74,'Check first','The skills may fit, but the posting mentions something that can rule you out: no visa sponsorship, an existing work permit, security clearance or citizenship. Read that part before you spend time on it.']
 ];
+export const EMPTY={Interested:'Jobs you mark as Interested wait here.',Applied:'Tap “Applied” on a job after you send your application.',Interview:'Invitations show here with their date.',Offer:'Offers show here with the date to answer by.'};
 export const STEPS=[
   ['Interested','You want to apply. The job waits under Apply on Today.'],['Applied','You sent the application. After some days without a change, it appears under Follow up.'],['Interview','You have an interview, or a call is planned.'],['Offer','They made you an offer.'],
   ['Rejected','They said no. The job leaves your lists, but stays in your numbers.'],['Not for me','You do not want it. The app will not show it again, even if it is posted on another site.']

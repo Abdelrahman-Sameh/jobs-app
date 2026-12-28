@@ -18,7 +18,7 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,cmd,connect,mine})
   await ph.fill('[data-sort]','match');v=await of('score')(ph);ok('sorts by highest match',v.every((x,i)=>!i||v[i-1]>=x),v.slice(0,5));
   await ph.click('[data-act=longer]');ok('shows more',(await shown(ph)).length===90);
   await ph.click('Strong match');ok('quick filter: strong',await n(ph)<all&&(await of('verdict')(ph)).every(x=>x==='Yes'));
-  await ph.click('[data-act=panel]');await ph.fill('[data-f=where]','de');v=await of('cc')(ph);ok('filter: country',v.length>0&&v.every(c=>c.includes('de')),v[0]);ok('the button counts the filters',(await text(ph,'#more-filters'))==='Filters (1)');await ph.shot('05-filters');
+  await ph.click('[data-act=panel]');await ph.fill('[data-f=where]','de');v=await of('cc')(ph);ok('filter: country',v.length>0&&v.every(c=>c.includes('de')),v[0]);ok('the button counts the filters',(await text(ph,'#more-filters'))==='Filters (1)');ok('the filters are named',/Only: Germany, Strong match|Only: Strong match, Germany/.test(await text(ph,'.on.small')),await text(ph,'.on.small'));await ph.shot('05-filters');
   await ph.go('today');await ph.go('jobs');ok('remembers sorting and filters',await ph.js(`document.querySelector('[data-sort]').value==='match'&&document.querySelector('[data-f=where]').value==='de'`)&&await n(ph)<all);
   await ph.fill('#q','zzzz qqqq');ok('says when nothing fits',await ph.see('No job fits all of these filters'));await ph.click('Clear the filters');await until(async()=>await n(ph)===all,'cleared');ok('clears the filters',true);
   await pc.fill('#q','qnx');ok('searches skills',await n(pc)>0&&await n(pc)<all);await pc.fill('#q','');
@@ -68,7 +68,7 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,cmd,connect,mine})
   await sw.reload();gh.off=true;await sw.reload();ok('opens without internet',await sw.see('Connect this device'));gh.off=false;
   // every page fits, and nothing unfinished shows, light and dark
   await ph.dark(true);await pc.dark(true);await ph.go('today');await ph.shot('22-dark');await ph.go('job/'+encodeURIComponent(strong));await ph.shot('23-dark-job');await pc.go('jobs');await pc.shot('24-dark-pc');
-  for(const h of['today','jobs','progress','more','settings','alerts','details','signs','practice','sites','report','device','add','connect','code','job/'+encodeURIComponent(strong),'job/'+encodeURIComponent(q),'job/x'])for(const d of[ph,pc]){await d.go(h);const w=await d.wide(),t=await d.js('document.body.innerText');if(w>0)ok('fits: '+h,false,w);if(/undefined|NaN|\[object|null/.test(t))ok('clean text: '+h,false,/.{30}(undefined|NaN|\[object|null).{20}/.exec(t)?.[0])}
+  for(const h of['today','look','mine','jobs','progress','more','settings','alerts','details','signs','practice','sites','report','device','add','connect','code','job/'+encodeURIComponent(strong),'job/'+encodeURIComponent(q),'job/x'])for(const d of[ph,pc]){await d.go(h);const w=await d.wide(),t=await d.js('document.body.innerText');if(w>0)ok('fits: '+h,false,w);if(/undefined|NaN|\[object|null/.test(t))ok('clean text: '+h,false,/.{30}(undefined|NaN|\[object|null).{20}/.exec(t)?.[0])}
   ok('all pages fit and read well',true);
   const small=await ph.js(`(()=>{const o=[];for(const h of document.querySelectorAll('main button,main .btn')){const r=h.getBoundingClientRect();if(r.width&&r.height<40)o.push(h.textContent.trim()+' '+Math.round(r.height))}return o.join()})()`);ok('buttons are big enough to tap',!small,small);
 });

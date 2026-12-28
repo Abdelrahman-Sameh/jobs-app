@@ -11,7 +11,7 @@ await run(folder,'',async({gh,ok,device,connect,mine})=>{
     else e.click();return location.hash+' '+name})()`;
   for(let i=0;i<+steps;i++){
     const d=all[rnd(2)];
-    if(rnd(12)===0)await d.go(['today','jobs','progress','more','settings','add','report','signs','practice'][rnd(9)]);else log.push(await d.js(act(rnd(9973),rnd(997),rnd(991))));
+    if(rnd(12)===0)await d.go(['today','jobs','look','mine','progress','more','settings','add','report','signs','practice'][rnd(11)]);else log.push(await d.js(act(rnd(9973),rnd(997),rnd(991))));
     if(rnd(25)===0)await d.key('Escape');if(rnd(30)===0)await d.pull();await wait(20);
     const t=await d.js(`document.body.innerText`),m=/.{0,40}(undefined|NaN|\[object|is not a function|Cannot read|\bnull\b).{0,40}/.exec(t);if(m)throw Error('step '+i+': '+m[0]+'\n'+log.slice(-6).join('\n'));
     if(!t.trim())throw Error('empty page at step '+i+'\n'+log.slice(-6).join('\n'));
