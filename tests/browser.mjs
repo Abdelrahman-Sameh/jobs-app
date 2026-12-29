@@ -1,14 +1,14 @@
 // Opens the real app in Edge as separate devices against the pretend GitHub. Used by app.test.mjs and screens.test.mjs.
-import{spawn}from'node:child_process';import fs from'node:fs';import os from'node:os';import path from'node:path';import{start}from'./fake_github.mjs';
+import fs from'node:fs';import path from'node:path';import{openEdge}from'./edge.mjs';import{start}from'./fake_github.mjs';
 export const wait=ms=>new Promise(r=>setTimeout(r,ms));
 export const until=async(f,n,ms=8000)=>{const e=Date.now()+ms;for(;;){let v;try{v=await f()}catch{}if(v)return v;if(Date.now()>e)throw Error('timeout: '+n);await wait(60)}};
 export const CODE='green tram 42';
 export async function run(folder,shots,test){
-const prof=fs.mkdtempSync(path.join(os.tmpdir(),'jobs-')),edge=spawn('C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',['--headless=new','--remote-debugging-port=0','--user-data-dir='+prof,'--no-first-run','about:blank'],{stdio:'ignore'});
+const edge=openEdge('jobs-');
 const gh=await start(folder);let bad=0,ws;
 const ok=(n,c,x='')=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,c?'':x)};
 try{
-  const pf=path.join(prof,'DevToolsActivePort'),[port,p]=(await until(()=>fs.existsSync(pf)&&fs.readFileSync(pf,'utf8').includes('/')&&fs.readFileSync(pf,'utf8'),'edge')).split('\n');
+  const pf=path.join(edge.dir,'DevToolsActivePort'),[port,p]=(await until(()=>fs.existsSync(pf)&&fs.readFileSync(pf,'utf8').includes('/')&&fs.readFileSync(pf,'utf8'),'edge')).split('\n');
   ws=new WebSocket('ws://127.0.0.1:'+port+p.trim());await new Promise(r=>ws.onopen=r);
   let n=0;const waiting={},errors=[];
   ws.onmessage=m=>{const j=JSON.parse(m.data);if(j.id){waiting[j.id]?.(j);delete waiting[j.id]}else if(j.method==='Runtime.exceptionThrown')errors.push(j.params.exceptionDetails.exception?.description||j.params.exceptionDetails.text);else if(j.method==='Log.entryAdded'&&/Content Security|Refused/.test(j.params.entry.text))errors.push(j.params.entry.text)};
@@ -33,6 +33,6 @@ try{
   const connect=async(d,key,code=CODE,again=code)=>{await d.fill('[name=repo]','me/job-tracker');await d.fill('[name=key]',key);if(await d.js('!!document.querySelector("[name=again]")')){await d.fill('[name=code]',code);await d.fill('[name=again]',again)}await d.click('Connect')};
   await test({gh,ok,device,cmd,connect,mine:()=>gh.read('app/mine.json')});
   ok('no page errors',!errors.length,errors.join('\n'));
-}catch(e){bad++;console.log('FAIL',e.message)}finally{ws?.close();gh.close();edge.kill();await wait(600);try{fs.rmSync(prof,{recursive:true,force:true})}catch{}}
+}catch(e){bad++;console.log('FAIL',e.message)}finally{ws?.close();gh.close();edge.kill();await wait(300)}
 console.log(bad?bad+' failed':'all passed');process.exit(bad?1:0);
 }
