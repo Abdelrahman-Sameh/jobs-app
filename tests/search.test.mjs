@@ -26,6 +26,6 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,connect,mine})=>{
   last(9);request(8);for(const d of all){await d.reload();await d.see('Searched 9 hours ago');await d.pull()}await wait(600);ok('switched off, no device starts one',asked()===3,asked());
   await ph.go('report');ok('the report says so too',!(await ph.js('document.body.innerText')).includes('also starts one'));
   await ph.go('more');await ph.click('Search now');await until(()=>asked()===4,'by hand');ok('Search now still works',true);
-  last(0);await pc.pull();await pc.go('settings');await pc.see('When to search');await pc.js(`document.querySelector('[name=auto]').click()`);await pc.click('Save the settings');await until(()=>mine().settings.auto===true,'on again');
+  last(0);await pc.pull();await pc.go('settings');await pc.see('When to search');await pc.js(`document.querySelector('[name=auto]').click()`);await pc.click('Save the settings');await until(()=>mine().settings.auto===true,'on again');await pc.see('Interview practice');   // saving goes back to More a moment later
   await pc.go('report');ok('it can be switched on again',await pc.see('also starts one when you open it'));await pc.shot('s3-report');
 });
