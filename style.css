@@ -1,8 +1,8 @@
-/* The look comes from European road signs: a blue direction sign shows where to go next, and each job carries a plate:
+/* Colours from European road signs, letters from the device. Blue shows where to go next, and each job carries a plate:
    green for a strong match, yellow for a partial one, and a red ring when something may stop you. */
 :root{--sign:#0b4ea2;--ground:#edf1f4;--paper:#fff;--ink:#16222e;--soft:#51606f;--line:#cbd4dc;--amber:#ffc21a;--green:#00704a;--red:#c1272d;--good:#0b6b45;--warn:#8a5300;--bad:#a82e22;--link:#0b4ea2;--bar:#0b4ea2;
   --act:#0b4ea2;--mark:#0b4ea2;--edge:#74818d;--focus:#16222e;--seen:#6a2c91;--field:#fff;--over:#edf1f4;--white:#fff;--toast:#16222e;--veil:#0b1620a6;
-  --road:"Bahnschrift","DIN Alternate","Avenir Next",system-ui,sans-serif;color-scheme:light}
+  --head:-apple-system,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;--body:-apple-system,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color-scheme:light}
 /* Dark: a neutral black with three layers, each a step brighter (page, sheet, button), and softer white and yellow */
 @media(prefers-color-scheme:dark){:root{--ground:#0b0c0e;--paper:#181a1d;--field:#24272b;--over:#181a1d;--ink:#e6e8eb;--soft:#a5abb3;--line:#33373c;--edge:#7d858f;
   --sign:#0c3f82;--white:#e6e8eb;--amber:#f0b93a;--green:#0a7a53;--red:#e5484d;--good:#5cc795;--warn:#e5b04f;--bad:#ff9592;--link:#8fbdf5;--seen:#c9a2f0;
@@ -10,38 +10,41 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 .off{position:absolute}
-body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+body{margin:0;background:var(--ground);color:var(--ink);font:17px/1.5 var(--body);padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 main{max-width:760px;margin:auto;padding:calc(16px + env(safe-area-inset-top)) 16px 24px}
-h1,h2,h3{font-family:var(--road);line-height:1.2;margin:0;font-weight:700}
-h1{font-size:28px;text-wrap:balance}h2{font-size:22px;margin:34px 0 8px}h3{font-size:18px;margin:18px 0 4px}
+h1,h2,h3{font-family:var(--head);line-height:1.2;margin:0;font-weight:700;letter-spacing:-.01em}
+h1{font-size:30px;text-wrap:balance}h2{font-size:22px;margin:34px 0 8px}h3{font-size:18px;margin:18px 0 4px}
 p{margin:8px 0}a{color:var(--link)}ol,ul{padding-left:22px}li{margin:8px 0}
 .soft{color:var(--soft)}.small{font-size:15px}.gap{margin-top:20px}
 .i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.700;stroke-linecap:round;stroke-linejoin:round}
 .head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 nav{position:fixed;z-index:5;left:0;right:0;bottom:0;display:flex;justify-content:center;background:var(--paper);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav a{flex:1;max-width:180px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 11px;font:700 15px/1.2 var(--road);color:var(--soft);text-decoration:none;border-top:4px solid transparent}
+nav a{flex:1;max-width:180px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 4px 11px;font:600 14px/1.2 var(--body);color:var(--soft);text-decoration:none;border-top:4px solid transparent}
 nav .i{width:22px;height:22px}
 nav a[aria-current]{color:var(--link);border-color:var(--mark)}
-button,.btn{font:600 16px system-ui,-apple-system,"Segoe UI",sans-serif;min-height:46px;padding:9px 16px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
+button,.btn{font:600 16px var(--body);min-height:46px;padding:9px 16px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;text-align:center}
 button.go,.btn.go{background:var(--act);border-color:var(--act);color:#fff}
 button.plain{border:0;background:none;color:var(--link);padding:9px 0;text-decoration:underline;text-underline-offset:3px;font-weight:500}
 button:disabled{opacity:.55;cursor:default}
-:focus-visible{outline:3px solid var(--focus);outline-offset:2px}.sign :focus-visible,#toast :focus-visible{outline-color:var(--amber)}h2:focus{outline:0}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}#toast :focus-visible{outline-color:var(--amber)}h2:focus{outline:0}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 input,select,textarea{font:inherit;width:100%;min-height:46px;padding:9px 12px;border:1px solid var(--edge);border-radius:8px;background:var(--field);color:var(--ink)}
 input[type=checkbox]{width:22px;min-height:22px;height:22px;margin:0;flex:none;accent-color:var(--act)}::placeholder{color:var(--soft);opacity:1}label.tick{display:flex;align-items:center;gap:10px;font-weight:400;margin:0;min-height:40px}
 textarea{resize:vertical;line-height:1.45}label{display:block;margin:14px 0;font-weight:600}label>*{margin-top:4px;font-weight:400}label .hint{display:block;margin:0 0 4px;color:var(--soft);font-size:15px;font-weight:400}
-fieldset{border:0;margin:0;padding:0}legend{font:700 18px var(--road);padding:0;margin:18px 0 4px}
+fieldset{border:0;margin:0;padding:0}legend{font:700 18px var(--head);padding:0;margin:18px 0 4px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
-/* The direction sign: where to go next */
-.sign{background:var(--sign);color:#fff;border-radius:14px;padding:6px}
-.sign>div{border:3px solid var(--white);border-radius:10px;padding:14px 18px 8px}
-.sign h1{color:#fff}.sign .small{color:#dbe8f8;margin:2px 0 8px}.sign .small a{display:inline;font:inherit;padding:0;border:0;color:#fff;text-decoration:underline}
-.sign a{display:flex;justify-content:space-between;align-items:baseline;gap:16px;color:#fff;text-decoration:none;font:700 23px/1.25 var(--road);padding:11px 0;border-top:1px solid #ffffff59}
-.sign a.none{color:#bcd3f0;font-weight:400}
-.sign a.next span:first-child{background:var(--amber);color:#16222e;border-radius:6px;padding:0 9px;margin-left:-9px}
+/* Today: four tiles with a number, like the lists in Apple's Reminders. The blue one is the next thing to do */
+.sign p{margin:2px 0 14px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tiles a{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto 1fr;align-items:start;gap:0 8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);text-decoration:none}
+.tiles .i{width:24px;height:24px;margin-top:3px;color:var(--link)}
+.tiles span{grid-area:1/2;justify-self:end;font:700 28px/1.1 var(--head);font-variant-numeric:tabular-nums}
+.tiles b{grid-area:2/1/auto/3;margin-top:8px;font-weight:650;font-size:16px;line-height:1.25}
+.tiles small{grid-area:3/1/auto/3;font-size:14px;line-height:1.35;color:var(--soft)}
+.tiles .next{background:var(--sign);border-color:var(--sign);color:#fff}.tiles .next .i{color:#fff}.tiles .next small{color:#dbe8f8}
+.tiles .none span,.tiles .none b,.tiles .none .i{color:var(--soft)}
 /* The match plate */
-.plate{flex:none;display:inline-flex;align-items:center;justify-content:center;width:56px;min-height:46px;height:46px;padding:0;border-radius:8px;font:700 23px/1 var(--road);color:#fff;background:var(--green);border:2px solid var(--white);outline:2px solid var(--green);gap:1px}
+.plate{flex:none;display:inline-flex;align-items:center;justify-content:center;width:56px;min-height:46px;height:46px;padding:0;border-radius:8px;font:700 23px/1 var(--head);color:#fff;background:var(--green);border:2px solid var(--white);outline:2px solid var(--green);gap:1px}
 .plate small{font-size:13px;align-self:center;font-weight:700}
 .plate.Maybe{background:var(--amber);color:#16222e;border-color:#16222e;outline-color:var(--amber)}
 .plate.Check{background:var(--white);color:#16222e;border:5px solid var(--red);outline:0;border-radius:50%;width:56px;height:56px;font-size:20px}
@@ -60,7 +63,7 @@ fieldset{border:0;margin:0;padding:0}legend{font:700 18px var(--road);padding:0;
 .tags span{display:inline-flex;align-items:center;gap:5px;color:var(--soft)}
 .title+.tags{margin:0 0 4px}
 .good{color:var(--good)!important}.warn{color:var(--warn)!important}.bad{color:var(--bad)!important}
-.stage{display:inline-block;background:var(--act);color:#fff;font:700 14px/1.5 var(--road);border-radius:5px;padding:1px 8px}
+.stage{display:inline-block;background:var(--act);color:#fff;font:700 14px/1.5 var(--head);border-radius:5px;padding:1px 8px}
 .stage.out{background:var(--soft);color:var(--ground)}.stage.new{background:none;color:var(--link);box-shadow:inset 0 0 0 2px}
 /* Filters */
 .quick{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:3px 16px 6px;scrollbar-width:none}.quick::-webkit-scrollbar{display:none}
@@ -92,12 +95,12 @@ main:has(.look){overflow-x:clip}
 .facts{list-style:none;margin:14px 0 0;padding:12px 0 0;border-top:1px solid var(--line);display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.facts li{margin:0;display:flex;gap:7px;font-size:15px;line-height:1.35;color:var(--soft)}
 .pick .more{border-color:transparent;background:none;color:var(--soft);padding:3px 0}.pick li.more:before{content:""!important}
 .links{display:flex;gap:22px;margin:10px 0 0}.links a{padding:10px 0}
-.stamp{position:absolute;z-index:1;top:18px;padding:6px 14px;border:3px solid #fff;border-radius:8px;font:700 22px/1.2 var(--road);color:#fff;opacity:0;transition:opacity .1s}
+.stamp{position:absolute;z-index:1;top:18px;padding:6px 14px;border:3px solid #fff;border-radius:8px;font:700 22px/1.2 var(--head);color:#fff;opacity:0;transition:opacity .1s}
 .stamp.yes{left:18px;background:var(--green);outline:3px solid var(--green);rotate:-7deg}.stamp.no{right:18px;background:#51606f;outline:3px solid #51606f;rotate:7deg}
 [data-way=yes] .stamp.yes,[data-way=no] .stamp.no{opacity:1}
 /* My jobs: one status at a time on a phone, a board on a PC */
 .tabs{display:grid;grid-template-columns:repeat(4,1fr);margin:14px 0 6px;border-bottom:1px solid var(--line)}
-.tabs button{flex-direction:column;gap:1px;padding:6px 2px 8px;border:0;border-bottom:4px solid transparent;border-radius:0;background:none;font-size:15px;color:var(--soft)}.tabs b{font:700 22px/1.2 var(--road)}
+.tabs button{flex-direction:column;gap:1px;padding:6px 2px 8px;border:0;border-bottom:4px solid transparent;border-radius:0;background:none;font-size:15px;color:var(--soft)}.tabs b{font:700 22px/1.2 var(--head)}
 .tabs [aria-pressed=true]{color:var(--link);border-color:var(--mark)}
 .board h2,.board section{display:none}.board .on{display:block}
 /* Progress lane of one application */
@@ -110,7 +113,7 @@ main:has(.look){overflow-x:clip}
 .title{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:start;margin:4px 0 8px}
 .steps{counter-reset:s;list-style:none;padding:0;margin:8px 0}
 .steps>li{counter-increment:s;display:grid;grid-template-columns:30px 1fr;gap:4px 12px;margin:0;padding:10px 0;border-top:1px solid var(--line)}.steps>li:first-child{border:0}
-.steps>li:before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--act);color:#fff;font:700 17px/30px var(--road);text-align:center}
+.steps>li:before{content:counter(s);width:30px;height:30px;border-radius:50%;background:var(--act);color:#fff;font:700 17px/30px var(--head);text-align:center}
 .steps .row{margin-top:6px}
 /* Signs with their meaning */
 .mean{list-style:none;margin:8px 0;padding:0}
@@ -134,7 +137,7 @@ summary{padding:12px 0;cursor:pointer;font-weight:600}details>*:last-child{margi
 table{border-collapse:collapse;width:100%;font-size:15px}th{text-align:left;color:var(--soft);font-weight:600}td,th{padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .road{display:grid;grid-template-columns:repeat(3,1fr);margin:12px 0;padding:0;list-style:none}
 .road li{margin:0;padding:12px 14px;border-left:1px solid var(--line)}.road li:first-child{border:0;padding-left:0}
-.road b{display:block;font:700 34px/1.1 var(--road)}
+.road b{display:block;font:700 34px/1.1 var(--head)}
 .weeks{display:block;width:100%;height:auto;max-width:460px;overflow:visible}.weeks path{fill:var(--bar)}.weeks .hit{fill:transparent}.weeks text{fill:var(--soft);font:12px system-ui,sans-serif;text-anchor:middle}.weeks .n{fill:var(--ink);font-weight:600}.weeks .end{text-anchor:start}.weeks line{stroke:var(--soft);stroke-width:1.5;stroke-dasharray:6 4}.weeks .base{stroke:var(--line);stroke-width:1;stroke-dasharray:none}
 dialog{border:0;border-radius:16px 16px 0 0;background:var(--over);color:var(--ink);width:100%;max-width:640px;max-height:86vh;margin:auto auto 0;padding:20px 18px calc(20px + env(safe-area-inset-bottom));overflow:auto}
 dialog h2:first-child,.title h2{margin-top:0}dialog::backdrop{background:var(--veil)}
@@ -144,6 +147,7 @@ dialog h2:first-child,.title h2{margin-top:0}dialog::backdrop{background:var(--v
 @media(min-width:680px){dialog{margin:auto;border-radius:16px}}
 @media(min-width:900px){body{padding:64px 0 32px}nav{top:0;bottom:auto;border-top:0;border-bottom:1px solid var(--line);justify-content:flex-start;gap:8px;padding-left:max(2px,calc((100% - 1160px)/2 + 2px))}nav a{flex:none;flex-direction:row;justify-content:center;gap:8px;padding:16px 14px 14px;border-top:0;border-bottom:4px solid transparent;font-size:17px}nav .i{width:20px;height:20px}#toast{bottom:24px}main{padding-top:24px}
   .jobs{margin:8px 0 0;padding:0 20px;border-width:1px;border-radius:10px}.board .jobs{margin:0;padding:0;border:0;background:none}
+  .tiles{grid-template-columns:repeat(4,1fr)}
   main.wide{max-width:1160px}.cols,.cols.list{display:grid;grid-template-columns:290px 1fr;gap:0 40px;align-items:start}.list>div{display:block}.cols.right{grid-template-columns:1fr 380px}
   .cols .panel{display:block!important;margin-top:16px}.fields{display:block}.panel select{min-height:42px;padding:6px 10px}.panel label{margin-top:8px}.cols #more-filters{display:none}.quick{margin:0;padding:3px 3px 6px;flex-wrap:wrap}
   .dock{position:static;padding:4px 0 0;border:0;background:none}.dock.phone,.tabs{display:none}main:has(.dock){padding-bottom:24px}main:has(.dock)~#toast{bottom:24px}.look{padding:22px 24px 10px}.facts{grid-template-columns:repeat(3,1fr)}
