@@ -13,6 +13,8 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,cmd,connect,mine})
   await ph.shot('01-today');await pc.shot('02-today-pc');ok('today shows the weekly goal',(await text(ph,'.meter')).includes('of 10'));
   // the list
   await ph.go('jobs');await pc.go('jobs');const all=await n(ph);ok('all open jobs are listed',all>=ids.length-1&&all<=ids.length,all+' of '+ids.length);await ph.shot('03-jobs');await pc.shot('04-jobs-pc');
+  const menu=d=>d.js(`(()=>{const x=[...document.querySelectorAll('nav a')].map(a=>a.getBoundingClientRect()),i=document.querySelector('nav .i').getBoundingClientRect(),h=document.querySelector('main h1').getBoundingClientRect();return{left:Math.round(i.left-h.left),end:Math.round(x[4].right),wide:document.documentElement.clientWidth,bottom:Math.round(innerHeight-x[0].bottom),top:Math.round(x[0].top)}})()`);
+  let m=await menu(pc);ok('PC: the menu is at the top and starts where the page starts',m.top===0&&Math.abs(m.left)<=1&&m.end<m.wide*.7,JSON.stringify(m));m=await menu(ph);ok('iPhone: the menu fills the bottom',m.bottom<=1&&m.end>=m.wide-1,JSON.stringify(m));
   const shown=d=>d.js(`[...document.querySelectorAll('#results .plate')].map(b=>b.dataset.why)`),of=k=>async d=>(await shown(d)).map(i=>S.matches[i]?.[k]??'');
   await ph.fill('[data-sort]','opened');let v=await of('posted')(ph);ok('sorts by newest posting',v.length===30&&v.every((x,i)=>!i||v[i-1]>=x),v.slice(0,5));
   await ph.fill('[data-sort]','match');v=await of('score')(ph);ok('sorts by highest match',v.every((x,i)=>!i||v[i-1]>=x),v.slice(0,5));
