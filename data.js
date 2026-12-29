@@ -9,7 +9,7 @@ export const plural=(n,w,s='s')=>n+' '+w+(n===1?'':s);
 export const localDay=(t=Date.now())=>new Date(t).toLocaleDateString('sv');
 // Asked thousands of times for one screen, so the day is worked out once a minute
 let minute,today;const dayStart=now=>{const m=Math.floor(now/6e4);if(m!==minute){minute=m;today=Date.parse(localDay(now))}return today};
-export const daysSince=(d,now=Date.now())=>d?Math.max(0,Math.round((dayStart(now)-Date.parse(d.slice(0,10)))/DAY)):null;
+export const daysSince=(d,now=Date.now())=>d?Math.max(0,Math.round((dayStart(now)-Date.parse(d.length>10?localDay(Date.parse(d)):d))/DAY)):null;
 export const days=n=>n===0?'today':n===1?'yesterday':n<14?n+' days ago':n<60?Math.round(n/7)+' weeks ago':Math.round(n/30)+' months ago';
 let names;try{names=new Intl.DisplayNames(['en'],{type:'region'})}catch{}
 export const country=c=>{try{return names?.of(c.toUpperCase())||c.toUpperCase()}catch{return c.toUpperCase()}};

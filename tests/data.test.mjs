@@ -103,3 +103,8 @@ test('colours are strong enough, light and dark (WCAG: 4.5 for text, 3 for shape
     check(4.5,'#ffffff','act');check(4.5,'#ffffff','sign');check(4.5,'#ffffff','green');check(4.5,'#16222e','amber');check(3,'bar','line');
   }
 });
+test('days change at local midnight, also for times saved in UTC',()=>{
+  const at=(d,h,m)=>new Date(2026,11,d,h,m).getTime(),iso=t=>new Date(t).toISOString(),now=at(30,0,30);
+  assert.equal(D.daysSince(iso(now),now),0);assert.equal(D.daysSince(iso(at(29,23,50)),now),1);assert.equal(D.daysSince(iso(at(30,0,5)),at(30,23,59)),0);
+  assert.equal(D.daysSince('2026-12-30',now),0);assert.equal(D.daysSince('2026-12-28',now),2);assert.equal(D.daysSince('',now),null);
+});
