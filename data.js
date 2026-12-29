@@ -1,7 +1,7 @@
 // Turns the search results and your own changes into what the screens show. No page access here, so it can be tested alone.
 export const DAY=864e5,LANE=['Interested','Applied','Interview','Offer'],OUT=['Rejected','Not interested'];
 export const MATCH={Yes:'Strong match',Maybe:'Partial match',Check:'Check first'};
-export const DEFAULTS={maxAge:60,least:50,goal:10,follow:10,auto:true},STALE=3; // hours
+export const DEFAULTS={maxAge:30,least:50,goal:10,follow:10,auto:true},STALE=3; // hours
 // GitHub often starts its planned searches hours late, so the app starts one when it is open and the last is old.
 // The last request counts too: a search that fails is not asked for again and again.
 export const due=(state,ask,settings,now=Date.now())=>{const at=Date.parse(state?.at);return settings?.auto!==false&&at>0&&now-Math.max(at,Date.parse(ask?.at)||0)>STALE*36e5};
