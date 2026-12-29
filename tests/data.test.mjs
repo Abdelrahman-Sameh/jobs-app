@@ -1,5 +1,5 @@
 // Checks the rules behind the screens. Run: node tests/data.test.mjs
-import assert from'node:assert/strict';import*as D from'../data.js';import*as T from'../texts.js';
+import assert from'node:assert/strict';import{readFileSync}from'node:fs';import*as D from'../data.js';import*as T from'../texts.js';
 const NOW=Date.parse('2026-12-28T10:00:00'),at=n=>new Date(NOW-n*D.DAY).toISOString(),day=n=>at(n).slice(0,10);
 const rec=(o={})=>({title:'Embedded Engineer',company:'Acme',location:'Lund',region:'Europe',cc:['se'],verdict:'Yes',score:80,parts:[40,25,15],skills:['C / C++'],posted:day(2),first:day(0),...o});
 const make=(m,jobs={},rest={})=>D.build({matches:m,...rest},{jobs,settings:rest.settings});
@@ -90,4 +90,15 @@ test('the board puts the next thing first and says what to do',()=>{
 test('links to other sites are complete',()=>{
   for(const c of['de','gb','ae','eg','no','is','mc'])for(const[n,d,u]of T.sites('embedded & security',c)){const x=new URL(u);assert.equal(x.protocol,'https:');assert.ok(!/undefined/.test(u+n+d));assert.ok(!u.includes('& '))}
   assert.equal(T.sites('x','de').length,4);assert.ok(T.permit('de')[1].endsWith('germany_en'));assert.equal(T.permit('eg'),null);
+});
+test('colours are strong enough, light and dark (WCAG: 4.5 for text, 3 for shapes)',()=>{
+  const css=readFileSync(new URL('../style.css',import.meta.url),'utf8'),sets=[...css.matchAll(/:root\{([^}]*)\}/g)].map(m=>Object.fromEntries([...m[1].matchAll(/--(\w+):(#\w+)/g)].map(x=>[x[1],x[2]]))).filter(v=>v.ground);
+  const lum=h=>{h=h.length===4?h.replace(/\w/g,'$&$&'):h;const[r,g,b]=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+  const ratio=(a,b)=>{const[x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return(x+.05)/(y+.05)};
+  assert.equal(sets.length,2);
+  for(const[name,v]of[['light',sets[0]],['dark',{...sets[0],...sets[1]}]]){
+    const check=(least,a,b)=>assert.ok(ratio(v[a]||a,v[b]||b)>=least,`${name}: ${a} on ${b} is ${ratio(v[a]||a,v[b]||b).toFixed(2)}, needs ${least}`);
+    for(const on of['ground','paper']){for(const t of['ink','soft','link','good','warn','bad','seen'])check(4.5,t,on);for(const s of['edge','mark','act','focus','red'])if(s!=='red'||on==='ground')check(3,s,on)}
+    check(4.5,'#ffffff','act');check(4.5,'#ffffff','sign');check(4.5,'#ffffff','green');check(4.5,'#16222e','amber');check(3,'bar','line');
+  }
 });
