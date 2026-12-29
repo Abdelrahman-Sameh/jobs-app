@@ -77,7 +77,7 @@ fieldset{border:0;margin:0;padding:0}legend{font:700 18px var(--head);padding:0;
 .cols.list{display:flex;flex-direction:column}.list>div{display:contents}.list .panel{order:3}.list .quick{order:1}.list .bar{order:2}.list #results{order:4}.list .end{order:5}.find{margin:8px 0 0}
 .note{background:var(--amber);color:#16222e;border-radius:8px;padding:11px 14px;margin:14px 0}.note button{margin-top:8px;background:var(--white);color:#16222e;border-color:#16222e}.note a{color:#16222e}
 /* The main actions of a page stay above the navigation on a phone */
-:root{--nav:68px}
+:root{--nav:66px}
 .dock{position:fixed;z-index:4;left:0;right:0;bottom:calc(var(--nav) + env(safe-area-inset-bottom));display:flex;gap:10px;padding:10px 16px;background:var(--paper);border-top:1px solid var(--line)}
 .dock>*{flex:1;min-height:50px;padding:8px 6px}
 main:has(.dock){padding-bottom:92px}main:has(.dock)~#toast{bottom:calc(152px + env(safe-area-inset-bottom))}
