@@ -98,7 +98,8 @@ test('colours are strong enough, light and dark (WCAG: 4.5 for text, 3 for shape
   assert.equal(sets.length,2);
   for(const[name,v]of[['light',sets[0]],['dark',{...sets[0],...sets[1]}]]){
     const check=(least,a,b)=>assert.ok(ratio(v[a]||a,v[b]||b)>=least,`${name}: ${a} on ${b} is ${ratio(v[a]||a,v[b]||b).toFixed(2)}, needs ${least}`);
-    for(const on of['ground','paper']){for(const t of['ink','soft','link','good','warn','bad','seen'])check(4.5,t,on);for(const s of['edge','mark','act','focus','red'])if(s!=='red'||on==='ground')check(3,s,on)}
+    for(const on of['ground','paper']){for(const t of['ink','soft','link','good','warn','bad','seen'])check(4.5,t,on);for(const s of['edge','mark','act','focus','red'])check(3,s,on)}
+    for(const on of['field','over']){for(const t of['ink','soft','link'])check(4.5,t,on);check(3,'edge',on)}check(4.5,'#ffffff','toast');check(4.5,'#16222e','white');check(3,'red','white');
     check(4.5,'#ffffff','act');check(4.5,'#ffffff','sign');check(4.5,'#ffffff','green');check(4.5,'#16222e','amber');check(3,'bar','line');
   }
 });
