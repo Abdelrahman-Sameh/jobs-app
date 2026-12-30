@@ -24,7 +24,7 @@ try{
       key:k=>c('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:{Escape:27,Enter:13}[k]}).then(()=>c('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k})),cdp:c,
       click:q=>d.js(`(()=>{const e=[...document.querySelectorAll('button,a')].find(x=>x.offsetParent&&(${/^[.#[]/.test(q)}?x.matches(${JSON.stringify(/^[.#[]/.test(q)?q:'nope')}):x.textContent.trim()===${JSON.stringify(q)}));if(!e)throw Error('no button '+${JSON.stringify(q)});e.click()})()`),
       go:async v=>{await d.js(`location.hash=${JSON.stringify(v)}`);await wait(150)},pull:()=>d.js('store.pull().catch(()=>{})'),reload:async()=>{await c('Page.reload');await wait(500)},
-      sign:()=>d.js(`[...document.querySelectorAll('.sign a span:last-child')].map(x=>+x.textContent).join()`),
+      sign:()=>d.js(`['talk','chase','apply','fresh'].map(k=>+(document.querySelector('[data-list='+k+'] .n')?.textContent||0)).join()`),
       wide:()=>d.js('document.documentElement.scrollWidth-innerWidth'),
       dark:v=>c('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:v?'dark':'light'}]}),
       shot:async f=>{if(!shots)return;await d.js('document.getElementById("toast").hidden=true');const r=await c('Page.captureScreenshot',{format:'png'});fs.writeFileSync(path.join(shots,f+'.png'),Buffer.from(r.data,'base64'))}};

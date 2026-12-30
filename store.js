@@ -138,6 +138,8 @@ window.store={
     try{await queue(pullNow)}catch(e){[repo,token,branch]=was;throw e}
     await keep(k,salt,j.i,stay);navigator.storage?.persist?.();begin();
   },
+  // What you typed and could not save yet, locked like everything else on this device
+  async draft(list){if(!lock)return[];if(list)return list.length?mem.set('draft',await seal(lock,JSON.stringify(list),'draft')):mem.del('draft');const b=await mem.get('draft');try{return b?JSON.parse(await unseal(lock,b,'draft')):[]}catch{return[]}},
   async lock(){await mem.del('lock');location.reload()},
   async cvFile(){if(!cv)throw fail('missing','There is no CV in the repository.');return new File([await blob(cv.sha)],cv.name,{type:'application/pdf'})},
   // Saving this file starts the search workflow on GitHub. `still` is asked again after looking for changes, because another device may have been faster.

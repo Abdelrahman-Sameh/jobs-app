@@ -3,7 +3,7 @@
 import{run,until,wait}from'./browser.mjs';
 const[,,folder,seed='1',steps='260']=process.argv;let x=+seed*7919+17;const rnd=n=>(x=(x*48271)%2147483647)%n;
 await run(folder,'',async({gh,ok,device,connect,mine})=>{
-  const all=[await device('PC',1200,860,false),await device('iPhone',390,844,true)],log=[];for(const d of all){await d.see('Connect this device');await connect(d,'test-key');await d.see('Interviews and offers')}
+  const all=[await device('PC',1200,860,false),await device('iPhone',390,844,true)],log=[];for(const d of all){await d.see('Connect this device');await connect(d,'test-key');await d.see('Applications this week')}
   const act=(a,b,c)=>`(()=>{const top=document.querySelector('dialog[open]')||document,skip='[data-act=forget],[data-act=lock],[data-act=cv],[data-go="#connect"],[href="#connect"],[href="#code"],a[target=_blank]';
     let l=[...top.querySelectorAll('button,a,summary,select,input,textarea')].filter(e=>e.getClientRects().length&&!e.disabled&&!e.matches(skip));if(!l.length)return'nothing';const e=l[${a}%l.length],name=e.tagName+' '+(e.id||e.name||e.dataset.f||e.dataset.act||e.textContent.trim().slice(0,30));
     if(e.tagName==='SELECT'){e.focus();e.value=e.options[${b}%e.options.length].value;e.dispatchEvent(new Event('change',{bubbles:true}));e.blur()}

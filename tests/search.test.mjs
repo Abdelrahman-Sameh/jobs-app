@@ -5,7 +5,7 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,connect,mine})=>{
   const ASK='app/search-now.json',asked=()=>gh.puts.filter(p=>p===ASK).length,h=n=>new Date(Date.now()-n*36e5).toISOString();
   const last=n=>gh.add('state.json',JSON.stringify({...gh.read('state.json'),at:h(n)})),request=n=>gh.add(ASK,JSON.stringify({at:h(n)}));
   const pc=await device('PC',1200,860,false),ph=await device('iPhone',390,844,true),all=[pc,ph];
-  for(const d of all){await d.see('Connect this device');await d.js(`document.querySelector('[name=stay]').checked=true`);await connect(d,'test-key');await d.see('Interviews and offers')}
+  for(const d of all){await d.see('Connect this device');await d.js(`document.querySelector('[name=stay]').checked=true`);await connect(d,'test-key');await d.see('Applications this week')}
   await wait(600);ok('no search while the last one is new',asked()===0);
   last(2.9);for(const d of all){await d.reload();await d.see('Searched')}await wait(600);ok('none before 3 hours have passed',asked()===0);
 

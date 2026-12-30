@@ -3,11 +3,11 @@
 import{run,until,wait}from'./browser.mjs';
 await run(process.argv[2],process.argv[3],async({gh,ok,device,connect,mine})=>{
   const pc=await device('PC',1200,860,false),ph=await device('iPhone',390,844,true);await pc.dark(false);await ph.dark(false);await ph.cdp('Emulation.setTouchEmulationEnabled',{enabled:true});
-  await Promise.all([pc,ph].map(async d=>{await d.see('Connect this device');await connect(d,'test-key');await d.see('Interviews and offers')}));
+  await Promise.all([pc,ph].map(async d=>{await d.see('Connect this device');await connect(d,'test-key');await d.see('Applications this week')}));
   const card=d=>d.js(`document.querySelector('.look')?.dataset.id`),left=async d=>+/(\d+) (new|strong)/.exec(await d.js('document.body.innerText'))[1],changed=(d,was)=>until(async()=>await card(d)!==was,'next card'),stage=i=>mine()?.jobs[i]?.stage;
   const swipe=async(dx,dy=0)=>{const p=(type,x,y)=>ph.cdp('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});await p('touchStart',200,330);for(let i=1;i<=6;i++)await p('touchMove',200+dx*i/6,330+dy*i/6);await p('touchEnd')};
   // first use
-  await ph.go('mine');ok('an empty board says what to do',await ph.see('Nothing here yet'));await ph.click('Start Quick look');ok('and opens Quick look',await ph.see('Nothing is sent to the employer'));
+  await ph.go('mine');ok('an empty board says what to do',await ph.see('Nothing here yet'));await ph.click('Review jobs');ok('and opens them one by one',await ph.see('Nothing is sent to the employer'));
   const saves=()=>gh.puts.filter(x=>x==='app/mine.json').length,n0=await left(ph),a=await card(ph);
   await swipe(150);await changed(ph,a);const b=await card(ph);ok('a swipe right moves on',await left(ph)===n0-1);
   await swipe(-150);await changed(ph,b);const c=await card(ph);await swipe(40);await wait(250);ok('a short swipe changes nothing',await card(ph)===c);await swipe(20,-160);await wait(250);ok('scrolling changes nothing',await card(ph)===c);
@@ -25,8 +25,8 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,connect,mine})=>{
   await pc.go('look');await pc.pull();const free=await pc.js(`store.change('x',m=>{(m.settings||={}).goal=12})`);await ph.pull();ok('an update keeps the job you are reading',await card(ph)===d,free);
   await ph.go('today');await ph.go('look');ok('jobs for later come back next time',await until(async()=>await card(ph)===c,'c again'));
   // details and back keep the place, and undo leaves a job alone that was changed since
-  await ph.click('[data-look=later]');await changed(ph,c);const d2=await card(ph);await ph.click('All details');await ph.see('Apply in 4 steps');await ph.click('Back');ok('Back returns to the same job',await until(async()=>await card(ph)===d2,'same card'));
-  await ph.click('[data-look=Interested]');await until(()=>stage(d2)==='Interested','d2');await ph.go('job/'+encodeURIComponent(d2));await ph.js(`document.querySelector('.lane [data-stage=Applied]').click()`);await until(()=>stage(d2)==='Applied','d2 applied');await ph.js('history.back()');await ph.see('Quick look');await ph.click('Undo');ok('undo does not touch a job that moved on',await ph.see('changed since')&&stage(d2)==='Applied');
+  await ph.click('[data-look=later]');await changed(ph,c);const d2=await card(ph);await ph.click('All details');await ph.see('What the posting tells you');await ph.click('[data-act=back]');ok('Back returns to the same job',await until(async()=>await card(ph)===d2,'same card'));
+  await ph.click('[data-look=Interested]');await until(()=>stage(d2)==='Interested','d2');await ph.go('job/'+encodeURIComponent(d2));await ph.js(`document.querySelector('.lane [data-stage=Applied]').click()`);await until(()=>stage(d2)==='Applied','d2 applied');await ph.js('history.back()');await ph.see('Review jobs');await ph.click('Undo');ok('undo does not touch a job that moved on',await ph.see('changed since')&&stage(d2)==='Applied');
   // the PC: keys and mouse
   const e=await card(pc);await pc.cdp('Page.bringToFront');const key=async(k,v)=>{await pc.cdp('Input.dispatchKeyEvent',{type:'keyDown',key:k,code:k,windowsVirtualKeyCode:v});await pc.cdp('Input.dispatchKeyEvent',{type:'keyUp',key:k,code:k,windowsVirtualKeyCode:v})};
   await key('ArrowRight',39);await changed(pc,e);const f=await card(pc);await key('ArrowLeft',37);await changed(pc,f);await key('z',90);ok('keys choose and undo',await card(pc)===f);
