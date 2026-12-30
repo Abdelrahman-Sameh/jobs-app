@@ -28,7 +28,7 @@ export function start(folder,port=0){
     }
     if(s.off)return q.socket.destroy();const f=path.join(root,u.pathname==='/'?'index.html':u.pathname.slice(1));
     if(!f.startsWith(root)||!fs.existsSync(f)||fs.statSync(f).isDirectory())return send(404,'no','text/plain');
-    const t={'.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png','.css':'text/css'}[path.extname(f)]||'text/plain';
+    const t={'.html':'text/html','.js':'text/javascript','.json':'application/json','.png':'image/png','.svg':'image/svg+xml','.css':'text/css'}[path.extname(f)]||'text/plain';
     let b=fs.readFileSync(f);if(/\.(html|js)$/.test(f))b=b.toString().replaceAll('https://api.github.com',f.endsWith('.html')?me:me+'/gh');
     send(200,b,t);
   });

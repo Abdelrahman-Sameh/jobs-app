@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+<!-- The source of all icons. After a change: node tests/make_icons.mjs FOLDER_WITH_state.json -->
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f86f0"/><stop offset="1" stop-color="#0a469f"/></linearGradient>
+<radialGradient id="light" cx=".5" cy="0" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+<linearGradient id="case" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#d8e5f7"/></linearGradient>
+<linearGradient id="grip" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#bfd4f0"/></linearGradient>
+<linearGradient id="tick" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f74df"/><stop offset="1" stop-color="#0a4aa8"/></linearGradient>
+<filter id="lift" x="-30%" y="-30%" width="160%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#042453" flood-opacity=".42"/></filter>
+</defs>
+<rect id="ground" width="180" height="180" fill="url(#sky)"/><rect id="glow" width="180" height="180" fill="url(#light)"/>
+<g filter="url(#lift)"><path d="M70 64V50a8 8 0 0 1 8-8h24a8 8 0 0 1 8 8v14" fill="none" stroke="url(#grip)" stroke-width="11"/><rect x="34" y="60" width="112" height="78" rx="15" fill="url(#case)"/></g>
+<path d="M70 99l14 14 27-30" fill="none" stroke="url(#tick)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
