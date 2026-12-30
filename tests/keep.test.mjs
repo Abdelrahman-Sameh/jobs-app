@@ -6,10 +6,10 @@ await run(process.argv[2],process.argv[3],async({gh,ok,device,connect,mine})=>{
   const d=await device('iPhone',390,844,true);await d.dark(false);await d.see('Connect this device');await connect(d,'test-key');await d.see('Applications this week');
   const val=q=>d.js(`document.querySelector(${JSON.stringify(q)})?.value`),notes=i=>mine()?.jobs[i]?.notes;
   // without internet: another page, another job, a restart
-  gh.down=true;await d.go(J(a));await d.fill('[data-save=notes]','call Anna on Monday');await d.see('Kept on this device');await d.go('today');await d.go(J(a));ok('a note written offline is still there after another page',await val('[data-save=notes]')==='call Anna on Monday');
+  gh.down=true;await d.go(J(a));await d.click('[data-part=notes]');await d.fill('[data-save=notes]','call Anna on Monday');await d.see('Kept on this device');await d.go('today');await d.go(J(a));ok('a note written offline is still there after another page',await val('[data-save=notes]')==='call Anna on Monday');
   await d.go(J(b));await d.fill('[data-save=letter]','Dear Bob');await wait(400);await d.reload();await d.see('I forgot my passcode');
   const raw=await d.js(`new Promise(r=>{const q=indexedDB.open('jobs-app');q.onsuccess=()=>{const g=q.result.transaction('kv').objectStore('kv').get('draft');g.onsuccess=()=>{q.result.close();r(new TextDecoder('latin1').decode(g.result||new Uint8Array))}}})`);ok('it is kept on the device, and cannot be read there',raw.length>40&&!/Anna|Dear/.test(raw));
-  await d.fill('[name=code]',CODE);await d.click('Open');await d.see('Cover letter');ok('and after a restart',await val('[data-save=letter]')==='Dear Bob');
+  await d.fill('[name=code]',CODE);await d.click('Open');await d.see('What the posting tells you');ok('and after a restart',await val('[data-save=letter]')==='Dear Bob');
   gh.down=false;await d.pull();await until(()=>notes(a)&&mine().jobs[b]?.letter,'saved');ok('both are saved when the internet is back',notes(a)==='call Anna on Monday'&&mine().jobs[b].letter==='Dear Bob'&&!!mine().jobs[a].snap.title);
   await until(()=>d.js(`document.querySelector('[data-saved]').textContent.startsWith('Your changes save')`),'says saved');await wait(400);const puts=gh.puts.length;await d.pull();await wait(300);ok('and only once',gh.puts.length===puts);
   // forms

@@ -36,6 +36,9 @@ test('signs explain age, language, years and quotes',()=>{
   assert.equal(D.signs(make({a:rec({years:5,reasons:['Asks for 5 years, you have 4.0']})}).jobs[0],NOW).find(x=>x.id==='years').tone,'info');
   for(const x of D.signs(j,NOW))assert.ok(x.short&&['good','info','warn','bad'].includes(x.tone),x.id);
 });
+test('a job that was not seen open for over two weeks says so on its card',()=>{
+  const card=n=>D.cardSigns(make({a:rec({seen:day(n)})}).jobs[0],NOW).find(x=>x.id==='seen')?.short;assert.deepEqual([0,14,15,22].map(card),[undefined,undefined,'Not seen open for 2 weeks','Not seen open for 3 weeks']);
+});
 test('sorting: best chance, match, newest posting, newest found',()=>{
   const{jobs}=make({old:rec({score:95,posted:day(50),first:day(9)}),visa:rec({score:85,v:'yes',posted:day(1),first:day(1)}),part:rec({verdict:'Maybe',score:64,posted:day(0),first:day(3)}),stop:rec({verdict:'Check',score:99,v:'no',posted:day(3)})}),o=k=>D.sorted(jobs,k,NOW).map(j=>j.id).join();
   assert.deepEqual([o('chance'),o('match'),o('opened'),o('found')],['visa,old,part,stop','stop,old,visa,part','part,visa,stop,old','stop,visa,part,old']);

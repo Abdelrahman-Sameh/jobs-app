@@ -120,7 +120,7 @@ dialog .end{position:sticky;bottom:calc(-20px - env(safe-area-inset-bottom));mar
 /* ---------- the main action of a page: above the sections on a phone ---------- */
 .dock{position:fixed;z-index:4;inset:auto 0 calc(var(--nav) + env(safe-area-inset-bottom));display:flex;gap:10px;padding:10px var(--s4);background:var(--bars);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border-top:1px solid var(--line)}
 .dock>*{flex:1;min-height:50px;padding:8px 6px}.dock>.go{flex:1.5}
-main:has(.dock){padding-bottom:92px}main:has(.dock)~#toast{bottom:calc(var(--nav) + 84px + env(safe-area-inset-bottom))}
+main:has(.dock){padding-bottom:92px}.sheet>.meter:first-child{margin-top:14px}.sheet>.pick:last-child,.sheet>p:last-child{margin-bottom:14px}form.sheet{padding:4px 20px 20px}main:has(.dock)~#toast{bottom:calc(var(--nav) + 84px + env(safe-area-inset-bottom))}
 
 /* ---------- reviewing new jobs: one posting that you push to one side ---------- */
 main:has(.look){overflow-x:clip}

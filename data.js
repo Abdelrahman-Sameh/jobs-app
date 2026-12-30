@@ -83,11 +83,11 @@ export function signs(j,now){
   if(j.salary)push('salary','info',j.salary,'Salary, as written in the posting or the job site.');
   if(j.again>=4)push('again','warn','Posted '+j.again+' times','The same job keeps coming back. It may be hard to fill, or a standing advert.');
   if(j.thin)push('thin','info','Short text','Only part of the posting was available, so the match is less certain. Open the posting.');
-  if(j.open&&j.seen&&!j.id.startsWith('my:'))push('seen','info','Seen open '+days(daysSince(j.seen,now)),'The last time that the job site was found to still show it.');
+  if(j.open&&j.seen&&!j.id.startsWith('my:')){const n=daysSince(j.seen,now);n>14?push('seen','warn','Not seen open for '+(n<60?Math.round(n/7)+' weeks':Math.round(n/30)+' months'),'The job site has not shown it for over two weeks, so it may have closed. Open the posting before you write a letter.'):push('seen','info','Seen open '+days(n),'The last time that the job site was found to still show it.')}
   return out;
 }
 // The few signs that fit on a card, most important first
-export const cardSigns=(j,now)=>{const s=signs(j,now),pick=id=>s.find(x=>x.id===id),l=pick('lang');return[pick('age'),pick('visa'),pick('clearance'),pick('nationals'),l?.tone==='warn'?l:null,pick('contract'),j.mode==='remote'?pick('mode'):null].filter(Boolean).slice(0,5)};
+export const cardSigns=(j,now)=>{const s=signs(j,now),pick=id=>s.find(x=>x.id===id),l=pick('lang');return[pick('age'),pick('visa'),pick('clearance'),pick('nationals'),l?.tone==='warn'?l:null,pick('contract'),j.mode==='remote'?pick('mode'):null,pick('seen')?.tone==='warn'?pick('seen'):null].filter(Boolean).slice(0,5)};
 // Why the match is what it is: [part, points, most, words]
 export function why(j){
   if(!j.parts)return[];const[a,b,c]=j.parts,have=j.skills.length,miss=j.gaps.length;
@@ -156,7 +156,7 @@ export function advice(p,l,goal){
   if(l.chase.length)out.push([plural(l.chase.length,'application')+' had no change for a while. Write a short follow-up.','#today','Open Today']);
   if(p.sent>=20&&!p.talks)out.push(['No interview after '+p.sent+' applications. Change something before you send more: choose strong matches with visa help, and write your own reason in each letter. Then have your CV reviewed.','#jobs','Choose better jobs']);
   else if(p.talks>=4&&!p.offers)out.push(['You get interviews, so your CV works. Spend this week’s time on practising answers.','#practice','Interview practice']);
-  if(p.sent>=5&&p.blocked/p.sent>.25)out.push([p.blocked+' of your '+p.sent+' applications went to jobs that rule out visa sponsorship. Use the “Visa help” filter.','#jobs','Open Jobs']);
+  if(p.sent>=5&&p.blocked/p.sent>.25)out.push([p.blocked+' of your '+p.sent+' applications went to jobs that rule out visa sponsorship. Use the “Visa help” filter.','#jobs','Find jobs']);
   if(p.week<goal)out.push([p.week?plural(goal-p.week,'more application')+' to reach this week’s goal.':'Nothing sent yet this week. Start with one job.','#today','Open Today']);else out.push(['You reached this week’s goal.','','']);
   if(p.sent&&p.sent<20)out.push(['It is too early to judge your results. Look at them again after about 20 applications.','','']);
   return out;

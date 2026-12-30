@@ -9,13 +9,14 @@ export const MATCHES=[
 ];
 export const EMPTY={Interested:'Jobs you mark as Interested wait here.',Applied:'Tap “Applied” on a job after you send your application.',Interview:'Invitations show here with their date.',Offer:'Offers show here with the date to answer by.'};
 export const STEPS=[
-  ['Interested','You want to apply. The job waits under Apply on Today.'],['Applied','You sent the application. After some days without a change, it appears under Follow up.'],['Interview','You have an interview, or a call is planned.'],['Offer','They made you an offer.'],
+  ['To apply','You tapped Interested. The job waits here until you send the application.'],['Applied','You sent the application. After some days without a change, it appears under Follow up.'],['Interview','You have an interview, or a call is planned.'],['Offer','They made you an offer.'],
   ['Rejected','They said no. The job leaves your lists, but stays in your numbers.'],['Not for me','You do not want it. The app will not show it again, even if it is posted on another site.']
 ];
 export const SIGNS=[
   ['age','good','2 days ago','When the job was first posted. Green is up to a week, amber is over a month. A site that renews the date does not fool this.'],
   ['visa','good','Visa help offered','The posting offers help with a visa.'],['visa','good','Licensed visa sponsor','The employer is on the public sponsor list of the UK, the Netherlands, Ireland or Denmark.'],
   ['visa','info','Visa not stated','Ask. The job page has a ready question.'],['visa','warn','No UK licence found','In the UK, only licensed employers can sponsor a visa.'],['visa','bad','No visa sponsorship','The posting says no.'],
+  ['seen','warn','Not seen open for 3 weeks','The job site has not shown it for over two weeks, so it may have closed. Open the posting before you write a letter.'],
   ['clearance','bad','Security clearance','Often only for citizens or long-term residents.'],['nationals','bad','Citizenship rule','Only for some nationalities.'],['lang','warn','Needs German','A language that is not in your details, or not at that level.'],['contract','warn','Contract work','For a limited time. A visa is less likely.']
 ];
 export const HIDDEN={weak:'had too few of your skills',language:'needed a language you do not speak',senior:'asked for over 3 years more than you have',old:'were older than your limit',egypt:'were in Egypt, but not a very strong match',place:'were outside your countries'};
