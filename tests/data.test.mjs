@@ -38,6 +38,7 @@ test('signs explain age, language, years and quotes',()=>{
 });
 test('a job that was not seen open for over two weeks says so on its card',()=>{
   const card=n=>D.cardSigns(make({a:rec({seen:day(n)})}).jobs[0],NOW).find(x=>x.id==='seen')?.short;assert.deepEqual([0,14,15,22].map(card),[undefined,undefined,'Not seen open for 2 weeks','Not seen open for 3 weeks']);
+  assert.equal(D.cardSigns(make({a:rec({seen:day(30)})}).jobs[0],NOW)[1].id,'seen','right after the date, so that it is never the one left out');
 });
 test('sorting: best chance, match, newest posting, newest found',()=>{
   const{jobs}=make({old:rec({score:95,posted:day(50),first:day(9)}),visa:rec({score:85,v:'yes',posted:day(1),first:day(1)}),part:rec({verdict:'Maybe',score:64,posted:day(0),first:day(3)}),stop:rec({verdict:'Check',score:99,v:'no',posted:day(3)})}),o=k=>D.sorted(jobs,k,NOW).map(j=>j.id).join();

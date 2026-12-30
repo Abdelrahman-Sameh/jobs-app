@@ -87,7 +87,7 @@ export function signs(j,now){
   return out;
 }
 // The few signs that fit on a card, most important first
-export const cardSigns=(j,now)=>{const s=signs(j,now),pick=id=>s.find(x=>x.id===id),l=pick('lang');return[pick('age'),pick('visa'),pick('clearance'),pick('nationals'),l?.tone==='warn'?l:null,pick('contract'),j.mode==='remote'?pick('mode'):null,pick('seen')?.tone==='warn'?pick('seen'):null].filter(Boolean).slice(0,5)};
+export const cardSigns=(j,now)=>{const s=signs(j,now),pick=id=>s.find(x=>x.id===id),l=pick('lang');return[pick('age'),pick('seen')?.tone==='warn'?pick('seen'):null,pick('visa'),pick('clearance'),pick('nationals'),l?.tone==='warn'?l:null,pick('contract'),j.mode==='remote'?pick('mode'):null].filter(Boolean).slice(0,5)};
 // Why the match is what it is: [part, points, most, words]
 export function why(j){
   if(!j.parts)return[];const[a,b,c]=j.parts,have=j.skills.length,miss=j.gaps.length;
